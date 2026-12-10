@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/job_models.dart';
 import '../screens/job_detail_screen.dart';
 import '../theme/app_theme.dart';

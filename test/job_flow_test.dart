@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +88,13 @@ class FakeApi {
     final p = r.path;
     if (r.method == 'GET' && p == '/service-requests/job1') {
       return FakeResponse.ok(_job());
+    }
+    if (r.method == 'POST' && p == '/service-requests/job1/completion-otp/request') {
+      return FakeResponse.ok({});
+    }
+    if (r.method == 'POST' && p == '/service-requests/job1/completion-otp/verify') {
+      expect((r.body as Map)['otp'], '123456');
+      return FakeResponse.ok({});
     }
     if (p == '/service-requests/job1/visits') return FakeResponse.ok([]);
     if (p == '/services/s1/diagnostics') {
@@ -250,12 +257,23 @@ void main() {
     expect(api.status, 'INSPECTION_COMPLETED');
     expect(api.actionTypes, contains('UPDATE_INSPECTION'));
 
+    expect(find.text('Prepare Estimate for Approval'), findsOneWidget);
+    expect(find.text('Start Work'), findsNothing);
+
+    // Approval comes from the customer. Refresh after the server records it.
+    api.status = 'ESTIMATE_APPROVED';
+    final refresh =
+        tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await _settle(tester);
+    await refresh;
+
     await _tap(tester, 'Start Work');
     expect(api.status, 'WORK_STARTED');
 
     await _tap(tester, 'Complete');
-    await _tap(tester, 'Customer unreachable? Complete without proof');
-    await _tap(tester, 'Complete Anyway');
+    await _tap(tester, 'Send OTP to Customer');
+    await tester.enterText(find.byType(TextField).first, '123456');
+    await _tap(tester, 'Verify & Complete');
     expect(api.actionTypes, contains('COMPLETE_VISIT'));
     expect(api.status, 'SERVICE_COMPLETED'); // via WORK_IN_PROGRESS
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // The app has no router package — navigation is imperative Navigator.push
 // everywhere (see screens/). Two things still need to navigate from outside

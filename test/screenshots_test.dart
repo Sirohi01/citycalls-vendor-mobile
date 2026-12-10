@@ -12,7 +12,7 @@
 // The PNGs are git-ignored; Roboto/Material Icons are loaded from the Flutter
 // SDK so text renders as on Android rather than as test-font boxes.
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,9 +68,17 @@ import 'package:flutter_map/flutter_map.dart';
 Future<void> _loadFonts() async {
   final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
       File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
-  final dir = '$flutterRoot/bin/cache/artifacts/material_fonts';
-  Future<ByteData> read(String name) async =>
-      ByteData.view(File('$dir/$name').readAsBytesSync().buffer);
+  final sdk = Directory(flutterRoot);
+  final sdkCache = Directory('${sdk.path}/bin/cache');
+  final cache = sdkCache.existsSync() ? sdkCache.path : '${sdk.path}/cache';
+  final dir = '$cache/artifacts/material_fonts';
+  Future<ByteData> read(String name) async {
+    final original = File('$dir/$name');
+    final font = original.existsSync()
+        ? original
+        : File('$dir/${name.toLowerCase()}');
+    return ByteData.view(font.readAsBytesSync().buffer);
+  }
   final roboto = FontLoader('Roboto')
     ..addFont(read('Roboto-Regular.ttf'))
     ..addFont(read('Roboto-Medium.ttf'))
@@ -295,7 +303,7 @@ List<Override> _overrides({String role = 'TECHNICIAN', bool otpSent = false}) =>
     ];
 
 void main() {
-  setUpAll(_loadFonts);
+  if (autoUpdateGoldenFiles) setUpAll(_loadFonts);
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   // One screen → one PNG. [extra] adds per-shot overrides (e.g. the job

@@ -33,11 +33,12 @@ class SyncRepository {
     return (_db.select(_db.pendingActions)..where((t) => t.id.equals(id))).getSingle();
   }
 
-  Future<List<PendingAction>> pendingForJob(String jobId) {
-    return (_db.select(_db.pendingActions)
-          ..where((t) => t.jobId.equals(jobId) & t.status.equals('PENDING'))
-          ..orderBy([(t) => OrderingTerm.asc(t.clientTimestamp)]))
-        .get();
+  Future<List<PendingAction>> pendingForJob(String jobId, {int? limit}) {
+    final query = _db.select(_db.pendingActions)
+      ..where((t) => t.jobId.equals(jobId) & t.status.equals('PENDING'))
+      ..orderBy([(t) => OrderingTerm.asc(t.clientTimestamp), (t) => OrderingTerm.asc(t.id)]);
+    if (limit != null) query.limit(limit);
+    return query.get();
   }
 
   Future<List<String>> jobIdsWithPendingActions() async {

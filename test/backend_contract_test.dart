@@ -303,7 +303,33 @@ void main() {
       expect(await statusOf(a.id), 'PENDING');
     });
 
-    test('a rejected status change surfaces as an error on screen', () async {
+    test('large queues sync in order without posting overlapping batches', () async {
+      final keys = <String>[];
+      for (var index = 0; index < 101; index++) {
+        final action = await repo.enqueue(
+          jobId: 'j1', actionType: 'UPDATE_WORK', payload: {'workNotes': '$index'},
+        );
+        keys.add(action.idempotencyKey);
+      }
+      final received = <String>[];
+      final sizes = <int>[];
+      final backend = FakeBackend((r) {
+        final actions = ((r.body as Map)['actions'] as List).cast<Map>();
+        sizes.add(actions.length);
+        received.addAll(actions.map((action) => action['idempotencyKey'] as String));
+        return FakeResponse.ok([
+          for (final action in actions)
+            {'idempotencyKey': action['idempotencyKey'], 'status': 'APPLIED'},
+        ]);
+      });
+      final engine = SyncEngine(repo, _client(backend));
+      expect(await Future.wait([engine.syncJob('j1'), engine.syncJob('j1')]), [true, true]);
+      expect(sizes, [100, 1]);
+      expect(received, keys);
+      expect(await repo.pendingCount(), 0);
+    });
+
+    test('a rejected status change surfaces as an error on screen' , () async {
       final backend = FakeBackend((r) {
         final key = (((r.body as Map)['actions'] as List).single as Map)['idempotencyKey'];
         return FakeResponse.ok([

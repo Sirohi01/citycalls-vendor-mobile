@@ -1,13 +1,16 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/job_models.dart';
 import '../providers/notification_providers.dart';
 import '../providers/vendor_management_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
 import '../widgets/app_bottom_nav.dart';
+
 import 'package:flutter/services.dart';
+
 import '../widgets/hero_header.dart';
 import '../widgets/job_card.dart';
 import '../widgets/state_views.dart';
@@ -38,10 +41,11 @@ class VendorDashboardScreen extends ConsumerWidget {
             padding: EdgeInsets.only(bottom: bottomNavClearance(context)),
             children: [
               _Header(
-                  vendorAsync: vendorAsync,
-                  jobsAsync: jobsAsync,
-                  techniciansAsync: techniciansAsync,
-                  onLogout: onLogout),
+                vendorAsync: vendorAsync,
+                jobsAsync: jobsAsync,
+                techniciansAsync: techniciansAsync,
+                onLogout: onLogout,
+              ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: jobsAsync.when(
@@ -51,9 +55,10 @@ class VendorDashboardScreen extends ConsumerWidget {
                   ),
                   error: (err, __) => UiCard(
                     child: AppErrorView(
-                        error: err,
-                        compact: true,
-                        onRetry: () => ref.invalidate(vendorJobsProvider)),
+                      error: err,
+                      compact: true,
+                      onRetry: () => ref.invalidate(vendorJobsProvider),
+                    ),
                   ),
                   data: (jobs) => _JobsOverview(jobs: jobs),
                 ),
@@ -71,11 +76,12 @@ class _Header extends StatelessWidget {
   final AsyncValue<List<JobSummary>> jobsAsync;
   final AsyncValue<List<dynamic>> techniciansAsync;
   final VoidCallback onLogout;
-  const _Header(
-      {required this.vendorAsync,
-      required this.jobsAsync,
-      required this.techniciansAsync,
-      required this.onLogout});
+  const _Header({
+    required this.vendorAsync,
+    required this.jobsAsync,
+    required this.techniciansAsync,
+    required this.onLogout,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +90,8 @@ class _Header extends StatelessWidget {
         .where((t) => (t as dynamic).active == true)
         .length;
     final companyName = vendorAsync.whenOrNull(
-        data: (v) => (v as dynamic).companyName as String?);
+      data: (v) => (v as dynamic).companyName as String?,
+    );
 
     return HeroHeader(
       backgroundImage: AppImages.fieldService,
@@ -103,17 +110,23 @@ class _Header extends StatelessWidget {
                       const Wordmark(size: 24),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.heroLime.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Text('PARTNER',
-                            style: TextStyle(
-                                color: AppColors.heroLime,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.2)),
+                        child: const Text(
+                          'PARTNER',
+                          style: TextStyle(
+                            color: AppColors.heroLime,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -126,64 +139,82 @@ class _Header extends StatelessWidget {
                 builder: (context, ref, _) => HeroIconButton(
                   icon: Icons.notifications_none_rounded,
                   tooltip: 'Notifications',
-                  badge: ref
-                          .watch(unreadNotificationCountProvider)
-                          .valueOrNull ??
+                  badge:
+                      ref.watch(unreadNotificationCountProvider).valueOrNull ??
                       0,
                   onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute(
-                          builder: (_) => const NotificationCenterScreen()))
-                      .then((_) =>
-                          ref.invalidate(unreadNotificationCountProvider)),
+                      .push(
+                        MaterialPageRoute(
+                          builder: (_) => const NotificationCenterScreen(),
+                        ),
+                      )
+                      .then(
+                        (_) => ref.invalidate(unreadNotificationCountProvider),
+                      ),
                 ),
               ),
               const SizedBox(width: 10),
               HeroIconButton(
-                  icon: Icons.logout_rounded,
-                  tooltip: 'Log out',
-                  onPressed: onLogout),
+                icon: Icons.logout_rounded,
+                tooltip: 'Log out',
+                onPressed: onLogout,
+              ),
             ],
           ),
           const SizedBox(height: 18),
-          Text('Your company',
-              style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7), fontSize: 13.5)),
+          Text(
+            'Partner operations',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 13.5,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(companyName ?? (vendorAsync.isLoading ? '' : 'Vendor'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700)),
+          Text(
+            companyName ?? (vendorAsync.isLoading ? '' : 'Vendor'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
-                  child: HeroStat(
-                      icon: Icons.work_outline_rounded,
-                      label: 'Total jobs',
-                      value: jobsAsync.value?.length)),
+                child: HeroStat(
+                  icon: Icons.work_outline_rounded,
+                  label: 'Total jobs',
+                  value: jobsAsync.value?.length,
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(
-                  child: HeroStat(
-                      icon: Icons.pending_actions_outlined,
-                      label: 'Active',
-                      highlight: true,
-                      value: jobsAsync.value == null
-                          ? null
-                          : jobs
-                              .where((j) =>
+                child: HeroStat(
+                  icon: Icons.pending_actions_outlined,
+                  label: 'Active',
+                  highlight: true,
+                  value: jobsAsync.value == null
+                      ? null
+                      : jobs
+                            .where(
+                              (j) =>
                                   !_completedStatuses.contains(j.status) &&
-                                  !_cancelledStatuses.contains(j.status))
-                              .length)),
+                                  !_cancelledStatuses.contains(j.status),
+                            )
+                            .length,
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(
-                  child: HeroStat(
-                      icon: Icons.groups_outlined,
-                      label: 'Active techs',
-                      value:
-                          techniciansAsync.value != null ? activeTechs : null)),
+                child: HeroStat(
+                  icon: Icons.groups_outlined,
+                  label: 'Active techs',
+                  value: techniciansAsync.value != null ? activeTechs : null,
+                ),
+              ),
             ],
           ),
         ],
@@ -198,7 +229,7 @@ const _completedStatuses = {
   'PAYMENT_PENDING',
   'PARTIALLY_PAID',
   'PAID',
-  'CLOSED'
+  'CLOSED',
 };
 const _cancelledStatuses = {'CANCELLED', 'REASSIGNMENT_REQUIRED'};
 
@@ -209,35 +240,63 @@ class _JobsOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = jobs.length;
-    final completed =
-        jobs.where((j) => _completedStatuses.contains(j.status)).length;
-    final cancelled =
-        jobs.where((j) => _cancelledStatuses.contains(j.status)).length;
+    final completed = jobs
+        .where((j) => _completedStatuses.contains(j.status))
+        .length;
+    final cancelled = jobs
+        .where((j) => _cancelledStatuses.contains(j.status))
+        .length;
     final active = total - completed - cancelled;
+    final actionable = jobs
+        .where(
+          (job) =>
+              !_completedStatuses.contains(job.status) &&
+              !_cancelledStatuses.contains(job.status) &&
+              (newJobStatuses.contains(job.status) ||
+                  job.vendorTechnicianUserId == null),
+        )
+        .toList();
+    final actionableIds = actionable.map((job) => job.id).toSet();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (actionable.isNotEmpty) ...[
+          const UiSectionLabel('Needs attention'),
+          for (final job in actionable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: JobCard(
+                job: job,
+                highlight: newJobStatuses.contains(job.status),
+                needsTechnician: job.vendorTechnicianUserId == null,
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
         if (total > 0) ...[
           // Equal-height cards; the week chart grows to fill its card.
           IntrinsicHeight(
             child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
                   flex: 5,
                   child: _StatusDonut(
-                      active: active,
-                      completed: completed,
-                      cancelled: cancelled)),
-              const SizedBox(width: 12),
-              Expanded(flex: 4, child: _WeekTrend(jobs: jobs)),
-            ],
-          ),
+                    active: active,
+                    completed: completed,
+                    cancelled: cancelled,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(flex: 4, child: _WeekTrend(jobs: jobs)),
+              ],
+            ),
           ),
           const SizedBox(height: 20),
         ],
-        const UiSectionLabel('Jobs'),
+        if (jobs.isEmpty || actionable.length != jobs.length)
+          const UiSectionLabel('Other jobs'),
         if (jobs.isEmpty)
           const UiCard(
             child: UiEmptyState(
@@ -247,11 +306,17 @@ class _JobsOverview extends StatelessWidget {
             ),
           )
         else
-          ...jobs.map((j) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: JobCard(
-                    job: j, highlight: newJobStatuses.contains(j.status)),
-              )),
+          ...jobs
+              .where((job) => !actionableIds.contains(job.id))
+              .map(
+                (j) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: JobCard(
+                    job: j,
+                    highlight: newJobStatuses.contains(j.status),
+                  ),
+                ),
+              ),
       ],
     );
   }
@@ -263,8 +328,11 @@ class _StatusDonut extends StatelessWidget {
   final int active;
   final int completed;
   final int cancelled;
-  const _StatusDonut(
-      {required this.active, required this.completed, required this.cancelled});
+  const _StatusDonut({
+    required this.active,
+    required this.completed,
+    required this.cancelled,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -275,11 +343,14 @@ class _StatusDonut extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Job Status',
-              style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5,
-                  color: strongSecondaryTextColor(context))),
+          Text(
+            'Job Status',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 12.5,
+              color: strongSecondaryTextColor(context),
+            ),
+          ),
           const SizedBox(height: 10),
           SizedBox(
             height: 108,
@@ -293,34 +364,42 @@ class _StatusDonut extends StatelessWidget {
                     sections: [
                       if (active > 0)
                         PieChartSectionData(
-                            value: active.toDouble(),
-                            color: AppColors.info,
-                            radius: 20,
-                            showTitle: false),
+                          value: active.toDouble(),
+                          color: AppColors.info,
+                          radius: 20,
+                          showTitle: false,
+                        ),
                       if (completed > 0)
                         PieChartSectionData(
-                            value: completed.toDouble(),
-                            color: AppColors.success,
-                            radius: 20,
-                            showTitle: false),
+                          value: completed.toDouble(),
+                          color: AppColors.success,
+                          radius: 20,
+                          showTitle: false,
+                        ),
                       if (cancelled > 0)
                         PieChartSectionData(
-                            value: cancelled.toDouble(),
-                            color: AppColors.slate300,
-                            radius: 20,
-                            showTitle: false),
+                          value: cancelled.toDouble(),
+                          color: AppColors.slate300,
+                          radius: 20,
+                          showTitle: false,
+                        ),
                       if (total == 0)
                         PieChartSectionData(
-                            value: 1,
-                            color: AppColors.slate200,
-                            radius: 20,
-                            showTitle: false),
+                          value: 1,
+                          color: AppColors.slate200,
+                          radius: 20,
+                          showTitle: false,
+                        ),
                     ],
                   ),
                 ),
-                Text('$total',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 18)),
+                Text(
+                  '$total',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
               ],
             ),
           ),
@@ -331,9 +410,10 @@ class _StatusDonut extends StatelessWidget {
           if (cancelled > 0) ...[
             const SizedBox(height: 6),
             _LegendRow(
-                color: AppColors.slate300,
-                label: 'Cancelled',
-                value: cancelled),
+              color: AppColors.slate300,
+              label: 'Cancelled',
+              value: cancelled,
+            ),
           ],
         ],
       ),
@@ -345,25 +425,35 @@ class _LegendRow extends StatelessWidget {
   final Color color;
   final String label;
   final int value;
-  const _LegendRow(
-      {required this.color, required this.label, required this.value});
+  const _LegendRow({
+    required this.color,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        ),
         const SizedBox(width: 6),
         Expanded(
-            child: Text(label,
-                style: TextStyle(
-                    fontSize: 11.5, color: secondaryTextColor(context)))),
-        Text('$value',
-            style:
-                const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: secondaryTextColor(context),
+            ),
+          ),
+        ),
+        Text(
+          '$value',
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+        ),
       ],
     );
   }
@@ -380,14 +470,22 @@ class _WeekTrend extends StatelessWidget {
   Widget build(BuildContext context) {
     final today = DateTime.now();
     final days = List.generate(
-        7,
-        (i) => DateTime(today.year, today.month, today.day)
-            .subtract(Duration(days: 6 - i)));
+      7,
+      (i) => DateTime(
+        today.year,
+        today.month,
+        today.day,
+      ).subtract(Duration(days: 6 - i)),
+    );
     final counts = days
-        .map((d) => jobs
-            .where((j) =>
-                j.scheduledDate != null && _isSameDay(j.scheduledDate!, d))
-            .length)
+        .map(
+          (d) => jobs
+              .where(
+                (j) =>
+                    j.scheduledDate != null && _isSameDay(j.scheduledDate!, d),
+              )
+              .length,
+        )
         .toList();
     final maxY = (counts.isEmpty ? 0 : counts.reduce((a, b) => a > b ? a : b))
         .toDouble();
@@ -400,32 +498,41 @@ class _WeekTrend extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: Text('This Week',
-                style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12.5,
-                    color: strongSecondaryTextColor(context))),
+            child: Text(
+              'This Week',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+                color: strongSecondaryTextColor(context),
+              ),
+            ),
           ),
           const SizedBox(height: 6),
           Padding(
             padding: const EdgeInsets.only(left: 4),
             child: Text.rich(
-              TextSpan(children: [
-                TextSpan(
+              TextSpan(
+                children: [
+                  TextSpan(
                     text: '${counts.fold<int>(0, (a, b) => a + b)}',
                     style: const TextStyle(
-                        fontSize: 26,
-                        height: 1,
-                        letterSpacing: -0.6,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink)),
-                TextSpan(
+                      fontSize: 26,
+                      height: 1,
+                      letterSpacing: -0.6,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  TextSpan(
                     text: '  jobs · 7 days',
                     style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: secondaryTextColor(context))),
-              ]),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: secondaryTextColor(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const Spacer(),
@@ -438,11 +545,14 @@ class _WeekTrend extends StatelessWidget {
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
                   leftTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
                   topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
                   rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
@@ -455,10 +565,13 @@ class _WeekTrend extends StatelessWidget {
                         const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
                         return Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text(labels[days[i].weekday % 7],
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  color: secondaryTextColor(context))),
+                          child: Text(
+                            labels[days[i].weekday % 7],
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: secondaryTextColor(context),
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -466,23 +579,26 @@ class _WeekTrend extends StatelessWidget {
                 ),
                 barGroups: [
                   for (var i = 0; i < counts.length; i++)
-                    BarChartGroupData(x: i, barRods: [
-                      BarChartRodData(
-                        toY: counts[i].toDouble(),
-                        color: i == counts.length - 1
-                            ? AppColors.green
-                            : AppColors.green.withValues(alpha: 0.35),
-                        width: 14,
-                        borderRadius: BorderRadius.circular(4),
-                        // Faint full-height track so quiet days still read
-                        // as a day, not as empty space.
-                        backDrawRodData: BackgroundBarChartRodData(
-                          show: true,
-                          toY: maxY < 4 ? 4 : maxY + 1,
-                          color: AppColors.slate100,
+                    BarChartGroupData(
+                      x: i,
+                      barRods: [
+                        BarChartRodData(
+                          toY: counts[i].toDouble(),
+                          color: i == counts.length - 1
+                              ? AppColors.green
+                              : AppColors.green.withValues(alpha: 0.35),
+                          width: 14,
+                          borderRadius: BorderRadius.circular(4),
+                          // Faint full-height track so quiet days still read
+                          // as a day, not as empty space.
+                          backDrawRodData: BackgroundBarChartRodData(
+                            show: true,
+                            toY: maxY < 4 ? 4 : maxY + 1,
+                            color: AppColors.slate100,
+                          ),
                         ),
-                      ),
-                    ]),
+                      ],
+                    ),
                 ],
               ),
             ),

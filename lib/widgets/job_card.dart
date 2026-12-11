@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/job_models.dart';
 import '../screens/job_detail_screen.dart';
 import '../theme/app_theme.dart';
@@ -13,14 +14,17 @@ class JobCard extends StatelessWidget {
   final JobSummary job;
   final bool highlight;
   final bool compact;
-  const JobCard(
-      {super.key,
-      required this.job,
-      this.highlight = false,
-      this.compact = false});
+  final bool needsTechnician;
+  const JobCard({
+    super.key,
+    required this.job,
+    this.highlight = false,
+    this.compact = false,
+    this.needsTechnician = false,
+  });
 
-  void _open(BuildContext context) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => JobDetailScreen(jobId: job.id)));
+  void _open(BuildContext context) => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => JobDetailScreen(jobId: job.id)));
 
   @override
   Widget build(BuildContext context) {
@@ -65,24 +69,30 @@ class JobCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Text(job.serviceName ?? 'Service Request',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15.5,
-                                  height: 1.25,
-                                  letterSpacing: -0.2,
-                                  color: AppColors.ink)),
+                          child: Text(
+                            job.serviceName ?? 'Service Request',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15.5,
+                              height: 1.25,
+                              letterSpacing: -0.2,
+                              color: AppColors.ink,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text('#${job.number}',
-                              style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.faint)),
+                          child: Text(
+                            '#${job.number}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.faint,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -92,28 +102,37 @@ class JobCard extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         UiPill(
-                            text: newJobStatuses.contains(job.status)
-                                ? 'Awaiting your response'
-                                : jobStatusLabel(job.status),
-                            color: accent,
-                            dot: true),
+                          text: newJobStatuses.contains(job.status)
+                              ? 'Awaiting your response'
+                              : jobStatusLabel(job.status),
+                          color: accent,
+                          dot: true,
+                        ),
+                        if (needsTechnician)
+                          const UiPill(
+                            text: 'Technician pending',
+                            color: AppColors.violet,
+                            icon: Icons.person_add_alt_rounded,
+                          ),
                         if (urgent)
                           UiPill(
-                              text: job.priority,
-                              color: AppColors.urgent,
-                              icon: Icons.bolt_rounded),
+                            text: job.priority,
+                            color: AppColors.urgent,
+                            icon: Icons.bolt_rounded,
+                          ),
                       ],
                     ),
                     if (compact) ...[
                       const SizedBox(height: 10),
                       _CompactMeta(
-                          customer: [
-                            job.customerName ?? 'Customer',
-                            if (job.city.isNotEmpty) job.city,
-                          ].join(' • '),
-                          when: job.scheduledDate != null
-                              ? formatRelativeDay(job.scheduledDate)
-                              : null),
+                        customer: [
+                          job.customerName ?? 'Customer',
+                          if (job.city.isNotEmpty) job.city,
+                        ].join(' • '),
+                        when: job.scheduledDate != null
+                            ? formatRelativeDay(job.scheduledDate)
+                            : null,
+                      ),
                     ],
                     if (!compact) ...[
                       const SizedBox(height: 14),
@@ -125,27 +144,36 @@ class JobCard extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(job.customerName ?? 'Customer',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.ink2)),
+                                Text(
+                                  job.customerName ?? 'Customer',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink2,
+                                  ),
+                                ),
                                 if (job.city.isNotEmpty)
                                   Row(
                                     children: [
-                                      const Icon(Icons.place_rounded,
-                                          size: 13, color: AppColors.faint),
+                                      const Icon(
+                                        Icons.place_rounded,
+                                        size: 13,
+                                        color: AppColors.faint,
+                                      ),
                                       const SizedBox(width: 2),
                                       Expanded(
-                                        child: Text(job.city,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w500,
-                                                color: AppColors.muted)),
+                                        child: Text(
+                                          job.city,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.muted,
+                                          ),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -159,27 +187,38 @@ class JobCard extends StatelessWidget {
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.page,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.schedule_rounded,
-                                  size: 15, color: AppColors.slate500),
+                              const Icon(
+                                Icons.schedule_rounded,
+                                size: 15,
+                                color: AppColors.slate500,
+                              ),
                               const SizedBox(width: 7),
                               Expanded(
-                                child: Text(when,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.slate700)),
+                                child: Text(
+                                  when,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.slate700,
+                                  ),
+                                ),
                               ),
-                              const Icon(Icons.arrow_forward_rounded,
-                                  size: 16, color: AppColors.faint),
+                              const Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 16,
+                                color: AppColors.faint,
+                              ),
                             ],
                           ),
                         ),
@@ -205,21 +244,30 @@ class _NewRibbon extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-            colors: [Color(0xFFE11D48), Color(0xFFF97316)]),
+          colors: [Color(0xFFE11D48), Color(0xFFF97316)],
+        ),
         borderRadius: BorderRadius.circular(8),
       ),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.notifications_active_rounded,
-              size: 13, color: Colors.white),
+          Icon(
+            Icons.notifications_active_rounded,
+            size: 13,
+            color: Colors.white,
+          ),
           SizedBox(width: 5),
-          Flexible(child: Text('NEW REQUEST · RESPOND NOW',
+          Flexible(
+            child: Text(
+              'NEW REQUEST · RESPOND NOW',
               style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6))),
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -240,12 +288,15 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parts =
-        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     final initials = parts.isEmpty
         ? '?'
         : (parts.first[0] + (parts.length > 1 ? parts.last[0] : ''))
-            .toUpperCase();
+              .toUpperCase();
     final color = _palette[name.hashCode.abs() % _palette.length];
     return Container(
       width: 34,
@@ -255,9 +306,14 @@ class _Avatar extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
-      child: Text(initials,
-          style: TextStyle(
-              fontSize: 12.5, fontWeight: FontWeight.w800, color: color)),
+      child: Text(
+        initials,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
+      ),
     );
   }
 }
@@ -270,15 +326,25 @@ class _CompactMeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const style = TextStyle(
-        fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.muted);
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: AppColors.muted,
+    );
     return Row(
       children: [
-        const Icon(Icons.person_outline_rounded,
-            size: 15, color: AppColors.faint),
+        const Icon(
+          Icons.person_outline_rounded,
+          size: 15,
+          color: AppColors.faint,
+        ),
         const SizedBox(width: 5),
         Expanded(
-          child: Text(customer,
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          child: Text(
+            customer,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
         ),
         if (when != null) ...[
           const SizedBox(width: 8),
@@ -287,8 +353,11 @@ class _CompactMeta extends StatelessWidget {
           Text(when!, style: style),
         ],
         const SizedBox(width: 6),
-        const Icon(Icons.chevron_right_rounded,
-            size: 18, color: AppColors.faint),
+        const Icon(
+          Icons.chevron_right_rounded,
+          size: 18,
+          color: AppColors.faint,
+        ),
       ],
     );
   }

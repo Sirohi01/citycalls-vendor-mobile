@@ -68,6 +68,7 @@ bool isCompletedJobStatus(String status) =>
 
 class JobSummary {
   final String id;
+  final String? vendorTechnicianUserId;
   final String number;
   final String status;
   final String priority;
@@ -81,6 +82,7 @@ class JobSummary {
 
   JobSummary({
     required this.id,
+    this.vendorTechnicianUserId,
     required this.number,
     required this.status,
     required this.priority,
@@ -100,6 +102,7 @@ class JobSummary {
     final sla = json['sla'] as Map<String, dynamic>?;
     return JobSummary(
       id: json['_id'] as String,
+      vendorTechnicianUserId: json['vendorTechnicianUserId'] as String?,
       number: json['number'] as String,
       status: json['status'] as String,
       priority: json['priority'] as String? ?? 'NORMAL',

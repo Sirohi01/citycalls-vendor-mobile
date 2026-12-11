@@ -10,6 +10,7 @@ import '../providers/job_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
 import '../widgets/hero_header.dart';
+import '../widgets/gate_access_card.dart';
 import '../widgets/state_views.dart';
 import '../widgets/ui_kit.dart';
 import 'inspection_form_screen.dart';
@@ -38,7 +39,9 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   void _refresh() {
     ref.invalidate(jobDetailProvider(widget.jobId));
     ref.invalidate(jobVisitsProvider(widget.jobId));
+    ref.invalidate(gateAccessProvider(widget.jobId));
     ref.invalidate(allJobsProvider);
+    ref.invalidate(vendorJobsProvider);
   }
 
   Future<void> _allocate(JobDetail job) async {
@@ -216,7 +219,51 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                     padding: const EdgeInsets.only(bottom: 28),
                     children: [
                       _JobHero(job: j),
-                      if (managerView) Padding(padding: const EdgeInsets.all(16), child: OutlinedButton.icon(onPressed: () => _allocate(j), icon: const Icon(Icons.person_add_alt), label: Text(j.vendorTechnicianUserId == null ? 'Assign Technician' : 'Change Technician'))),
+                      if (managerView)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                          child: UiCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const UiIconTile(
+                                      icon: Icons.badge_outlined,
+                                      color: AppColors.violet,
+                                      size: 42,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        j.vendorTechnicianUserId == null
+                                            ? 'Technician pending'
+                                            : 'Technician assigned',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                if (!const {
+                                  'SERVICE_COMPLETED', 'CUSTOMER_CONFIRMATION_PENDING',
+                                  'PAYMENT_PENDING', 'PARTIALLY_PAID', 'PAID',
+                                  'CLOSED', 'CANCELLED',
+                                }.contains(j.status))
+                                  OutlinedButton.icon(
+                                    onPressed: () => _allocate(j),
+                                    icon: const Icon(Icons.person_add_alt),
+                                    label: Text(j.vendorTechnicianUserId == null
+                                        ? 'Assign Technician'
+                                        : 'Change Technician'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
                         child: Column(
@@ -225,6 +272,13 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                             if (_error != null) _ErrorBox(text: _error!),
                             _StatusHint(
                                 status: j.status, managerView: managerView),
+                            if (j.vendorTechnicianUserId != null &&
+                                const {
+                                  'ASSIGNED_TO_VENDOR', 'ACCEPTED',
+                                  'APPOINTMENT_SCHEDULED', 'RESCHEDULED',
+                                  'TECHNICIAN_EN_ROUTE', 'TECHNICIAN_ARRIVED',
+                                }.contains(j.status))
+                              GateAccessCard(jobId: j.id, managerView: managerView),
                             _JobDetailBody(job: j),
                             _VisitLog(jobId: j.id),
                           ],

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../app_navigator.dart';
 import '../models/employee_models.dart';
 import '../models/job_models.dart';
@@ -11,8 +12,8 @@ import '../providers/job_providers.dart';
 import '../providers/notification_providers.dart';
 import '../providers/sync_providers.dart';
 import '../theme/app_theme.dart';
-import '../widgets/partner_banner_carousel.dart';
 import '../theme/app_images.dart';
+import '../widgets/partner_banner_carousel.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/hero_header.dart';
 import '../widgets/job_card.dart';
@@ -36,6 +37,14 @@ class DashboardScreen extends ConsumerWidget {
     return l.year == now.year && l.month == now.month && l.day == now.day;
   }
 
+  static bool _isInField(String status) => const {
+    'TECHNICIAN_EN_ROUTE',
+    'TECHNICIAN_ARRIVED',
+    'INSPECTION_STARTED',
+    'WORK_STARTED',
+    'WORK_IN_PROGRESS',
+  }.contains(status);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(myEmployeeProfileProvider);
@@ -43,28 +52,35 @@ class DashboardScreen extends ConsumerWidget {
     final completed = ref.watch(completedJobsProvider);
 
     final active = jobs.valueOrNull ?? const <JobSummary>[];
-    final newJobs =
-        active.where((j) => newJobStatuses.contains(j.status)).toList();
-    final working = active
-        .where((j) => !newJobStatuses.contains(j.status))
-        .toList()
-      ..sort((a, b) {
-        final at = a.scheduledDate ?? a.slaDueAt ?? DateTime(2100);
-        final bt = b.scheduledDate ?? b.slaDueAt ?? DateTime(2100);
-        return at.compareTo(bt);
-      });
+    final newJobs = active
+        .where((j) => newJobStatuses.contains(j.status))
+        .toList();
+    final working =
+        active.where((j) => !newJobStatuses.contains(j.status)).toList()
+          ..sort((a, b) {
+            final aInField = _isInField(a.status);
+            final bInField = _isInField(b.status);
+            if (aInField != bInField) return aInField ? -1 : 1;
+            final at = a.scheduledDate ?? a.slaDueAt ?? DateTime(2100);
+            final bt = b.scheduledDate ?? b.slaDueAt ?? DateTime(2100);
+            return at.compareTo(bt);
+          });
     final upNext = working.isEmpty ? null : working.first;
     final todaysRest = working
         .skip(1)
         .where((j) => _isToday(j.scheduledDate))
         .toList();
-    final restToShow =
-        (todaysRest.isNotEmpty ? todaysRest : working.skip(1)).take(3).toList();
+    final restToShow = (todaysRest.isNotEmpty ? todaysRest : working.skip(1))
+        .take(3)
+        .toList();
 
-    final doneToday = completed.valueOrNull
-            ?.where((j) =>
-                (j.status == 'PAID' || j.status == 'CLOSED') &&
-                _isToday(j.scheduledDate))
+    final doneToday =
+        completed.valueOrNull
+            ?.where(
+              (j) =>
+                  (j.status == 'PAID' || j.status == 'CLOSED') &&
+                  _isToday(j.scheduledDate),
+            )
             .length ??
         0;
     final todayTotal =
@@ -97,10 +113,6 @@ class DashboardScreen extends ConsumerWidget {
                 todayTotal: todayTotal,
               ),
               const _SyncBanner(),
-              const Padding(
-                padding: EdgeInsets.only(top: 20),
-                child: PartnerBannerCarousel(),
-              ),
               if (jobs.isLoading && !jobs.hasValue)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
@@ -111,16 +123,25 @@ class DashboardScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
                   child: UiCard(
                     child: AppErrorView(
-                        error: jobs.error!,
-                        compact: true,
-                        onRetry: () => ref.invalidate(allJobsProvider)),
+                      error: jobs.error!,
+                      compact: true,
+                      onRetry: () => ref.invalidate(allJobsProvider),
+                    ),
                   ),
                 )
               else ...[
+                if (upNext != null)
+                  _Section(
+                    title: _isInField(upNext.status)
+                        ? 'Current job'
+                        : 'Next visit',
+                    child: _UpNextCard(job: upNext),
+                  ),
                 if (newJobs.isNotEmpty)
                   _Section(
                     title: 'New requests',
-                    subtitle: 'Accept or reject to keep your rating high',
+                    subtitle:
+                        'Review each assignment and confirm availability.',
                     child: Column(
                       children: [
                         for (final j in newJobs)
@@ -131,30 +152,27 @@ class DashboardScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                _Section(
-                  title: 'Up next',
-                  child: upNext == null
-                      ? const UiCard(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: UiEmptyState(
-                            icon: Icons.task_alt_rounded,
-                            image: AppImages.mascotServices,
-                            imageHeight: 170,
-                            title: "You're all caught up",
-                            message:
-                                'New jobs assigned to you will show up here.',
-                          ),
-                        )
-                      : _UpNextCard(job: upNext),
-                ),
+                if (active.isEmpty)
+                  const _Section(
+                    title: 'Assignments',
+                    child: UiCard(
+                      child: UiEmptyState(
+                        icon: Icons.task_alt_rounded,
+                        title: "You're all caught up",
+                        message: 'New assignments will appear here.',
+                      ),
+                    ),
+                  ),
                 const _Section(title: 'Quick actions', child: _QuickActions()),
                 if (restToShow.isNotEmpty)
                   _Section(
                     title: todaysRest.isNotEmpty
                         ? "Today's route"
                         : 'Coming up',
-                    trailing: UiLinkButton('See all',
-                        onTap: () => pendingShellTab.value = ShellTab.myJobs),
+                    trailing: UiLinkButton(
+                      'See all',
+                      onTap: () => pendingShellTab.value = ShellTab.myJobs,
+                    ),
                     child: Column(
                       children: [
                         for (final j in restToShow)
@@ -167,6 +185,10 @@ class DashboardScreen extends ConsumerWidget {
                   ),
               ],
               const _Section(title: 'Your location', child: LiveLocationCard()),
+              const Padding(
+                padding: EdgeInsets.only(top: 20),
+                child: PartnerBannerCarousel(),
+              ),
             ],
           ),
         ),
@@ -180,8 +202,12 @@ class _Section extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final Widget child;
-  const _Section(
-      {required this.title, required this.child, this.subtitle, this.trailing});
+  const _Section({
+    required this.title,
+    required this.child,
+    this.subtitle,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -225,8 +251,7 @@ class _Header extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadNotificationCountProvider).valueOrNull ?? 0;
     final p = profile.valueOrNull;
-    final name =
-        (p?.name.isNotEmpty ?? false) ? p!.name : (fallbackName ?? '');
+    final name = (p?.name.isNotEmpty ?? false) ? p!.name : (fallbackName ?? '');
     final firstName = name.trim().split(RegExp(r'\s+')).first;
     final place = p == null
         ? null
@@ -251,7 +276,7 @@ class _Header extends ConsumerWidget {
                     children: [
                       Wordmark(size: 24),
                       SizedBox(width: 8),
-                      HeroTag('FIELD'),
+                      HeroTag('FIELD SERVICE'),
                     ],
                   ),
                 ),
@@ -262,107 +287,64 @@ class _Header extends ConsumerWidget {
                 tooltip: 'Notifications',
                 badge: unread,
                 onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute(
-                        builder: (_) => const NotificationCenterScreen()))
-                    .then((_) =>
-                        ref.invalidate(unreadNotificationCountProvider)),
+                    .push(
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationCenterScreen(),
+                      ),
+                    )
+                    .then(
+                      (_) => ref.invalidate(unreadNotificationCountProvider),
+                    ),
               ),
             ],
           ),
           const SizedBox(height: 22),
-          Text('${_greeting()},',
-              style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500)),
+          Text(
+            _greeting(),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.65),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(firstName.isEmpty ? 'Welcome back' : firstName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  letterSpacing: -0.8,
-                  fontWeight: FontWeight.w800)),
+          Text(
+            firstName.isEmpty ? 'Welcome back' : firstName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              letterSpacing: -0.8,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
           if (place != null && place.isNotEmpty) ...[
             const SizedBox(height: 6),
             Row(
               children: [
-                Icon(Icons.storefront_rounded,
-                    size: 14, color: Colors.white.withValues(alpha: 0.5)),
+                Icon(
+                  Icons.storefront_rounded,
+                  size: 14,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(place,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.6),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500)),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 20),
-          // Today's progress.
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const Text("Today's progress",
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700)),
-                    const Spacer(),
-                    Text.rich(TextSpan(children: [
-                      TextSpan(
-                          text: '$done',
-                          style: const TextStyle(
-                              color: AppColors.lime400,
-                              fontWeight: FontWeight.w800)),
-                      TextSpan(
-                          text: ' / $todayTotal jobs',
-                          style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
-                              fontWeight: FontWeight.w600)),
-                    ]), style: const TextStyle(fontSize: 13)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Stack(
-                    children: [
-                      Container(
-                          height: 8,
-                          color: Colors.white.withValues(alpha: 0.10)),
-                      FractionallySizedBox(
-                        widthFactor: progress.clamp(0.0, 1.0),
-                        child: Container(
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(colors: [
-                              AppColors.green,
-                              AppColors.lime400
-                            ]),
-                          ),
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    place,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
@@ -394,6 +376,34 @@ class _Header extends ConsumerWidget {
               ),
             ],
           ),
+          if (todayTotal > 0 && doneToday != null) ...[
+            const SizedBox(height: 15),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$done of $todayTotal scheduled jobs complete',
+                    style: const TextStyle(
+                      color: AppColors.slate200,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                SizedBox(
+                  width: 70,
+                  child: LinearProgressIndicator(
+                    value: progress.clamp(0.0, 1.0),
+                    minHeight: 5,
+                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.heroLime,
+                    backgroundColor: Colors.white12,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -414,8 +424,9 @@ class _UpNextCard extends StatelessWidget {
       if (job.scheduledSlot != null && job.scheduledSlot!.isNotEmpty)
         job.scheduledSlot!,
     ].join(' • ');
-    void open() => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => JobDetailScreen(jobId: job.id)));
+    void open() => Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => JobDetailScreen(jobId: job.id)));
 
     return Container(
       decoration: BoxDecoration(
@@ -436,32 +447,42 @@ class _UpNextCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [
-                    accent.withValues(alpha: 0.14),
-                    accent.withValues(alpha: 0.03),
-                  ]),
+                  gradient: LinearGradient(
+                    colors: [
+                      accent.withValues(alpha: 0.14),
+                      accent.withValues(alpha: 0.03),
+                    ],
+                  ),
                 ),
                 child: Row(
                   children: [
                     Container(
                       width: 8,
                       height: 8,
-                      decoration:
-                          BoxDecoration(color: accent, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(jobStatusLabel(job.status),
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: accent)),
+                      child: Text(
+                        jobStatusLabel(job.status),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                        ),
+                      ),
                     ),
-                    Text('#${job.number}',
-                        style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.muted)),
+                    Text(
+                      '#${job.number}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -470,12 +491,15 @@ class _UpNextCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(job.serviceName ?? 'Service Request',
-                        style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                            color: AppColors.ink)),
+                    Text(
+                      job.serviceName ?? 'Service Request',
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: AppColors.ink,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     _line(Icons.person_rounded, job.customerName ?? 'Customer'),
                     if (job.city.isNotEmpty)
@@ -488,15 +512,20 @@ class _UpNextCard extends StatelessWidget {
                           Expanded(
                             child: OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 48)),
+                                minimumSize: const Size(0, 48),
+                              ),
                               onPressed: () => launchUrl(
-                                      Uri(
-                                          scheme: 'tel',
-                                          path: '+91${job.customerMobile}'),
-                                      mode: LaunchMode.externalApplication)
-                                  .catchError((_) => false),
-                              icon: const Icon(Icons.call_rounded,
-                                  size: 18, color: AppColors.green),
+                                Uri(
+                                  scheme: 'tel',
+                                  path: '+91${job.customerMobile}',
+                                ),
+                                mode: LaunchMode.externalApplication,
+                              ).catchError((_) => false),
+                              icon: const Icon(
+                                Icons.call_rounded,
+                                size: 18,
+                                color: AppColors.green,
+                              ),
                               label: const Text('Call'),
                             ),
                           ),
@@ -506,11 +535,14 @@ class _UpNextCard extends StatelessWidget {
                           flex: 2,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 48),
-                                backgroundColor: AppColors.green),
+                              minimumSize: const Size(0, 48),
+                              backgroundColor: AppColors.green,
+                            ),
                             onPressed: open,
-                            icon: const Icon(Icons.arrow_forward_rounded,
-                                size: 18),
+                            icon: const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                            ),
                             label: const Text('Open job'),
                           ),
                         ),
@@ -527,23 +559,26 @@ class _UpNextCard extends StatelessWidget {
   }
 
   Widget _line(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 7),
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: AppColors.faint),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.slate700)),
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Row(
+      children: [
+        Icon(icon, size: 16, color: AppColors.faint),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.slate700,
             ),
-          ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _QuickActions extends ConsumerWidget {
@@ -555,8 +590,8 @@ class _QuickActions extends ConsumerWidget {
         .where((a) => a.status != 'SYNCED')
         .length;
     final unread = ref.watch(unreadNotificationCountProvider).valueOrNull ?? 0;
-    void push(Widget screen) => Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => screen));
+    void push(Widget screen) =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
     return Row(
       children: [
@@ -626,30 +661,38 @@ class _QuickAction extends StatelessWidget {
                       top: -6,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 5, vertical: 1),
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
                         constraints: const BoxConstraints(minWidth: 18),
                         decoration: BoxDecoration(
                           color: AppColors.urgent,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: Colors.white, width: 2),
                         ),
-                        child: Text(badge > 9 ? '9+' : '$badge',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800)),
+                        child: Text(
+                          badge > 9 ? '9+' : '$badge',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 8),
-              Text(label,
-                  maxLines: 1,
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink2)),
+              Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink2,
+                ),
+              ),
             ],
           ),
         ),
@@ -665,7 +708,8 @@ class _SyncBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final queued = ref
+    final queued =
+        ref
             .watch(pendingActionsProvider)
             .valueOrNull
             ?.where((a) => a.status != 'SYNCED')
@@ -680,17 +724,18 @@ class _SyncBanner extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         color: Color.alphaBlend(color.withValues(alpha: 0.07), Colors.white),
         borderColor: color.withValues(alpha: 0.25),
-        onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SyncStatusScreen())),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const SyncStatusScreen())),
         child: Row(
           children: [
             UiIconTile(
-                icon: rejected > 0
-                    ? Icons.sync_problem_rounded
-                    : Icons.cloud_upload_rounded,
-                color: color,
-                size: 38,
-                filled: true),
+              icon: rejected > 0
+                  ? Icons.sync_problem_rounded
+                  : Icons.cloud_upload_rounded,
+              color: color,
+              size: 38,
+              filled: true,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -701,16 +746,19 @@ class _SyncBanner extends ConsumerWidget {
                         ? '$rejected ${rejected == 1 ? 'update needs' : 'updates need'} your attention'
                         : '${queued.length} ${queued.length == 1 ? 'update is' : 'updates are'} waiting to sync',
                     style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
                   ),
                   Text(
                     rejected > 0
                         ? 'Tap to review and retry'
                         : 'They will send when you are back online',
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.muted),
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
                   ),
                 ],
               ),

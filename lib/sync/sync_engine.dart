@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+
 import '../data/api_client.dart';
 import 'sync_repository.dart';
+import 'local_database.dart';
 
 // Per docs/manish/09-vendor-app-functional-plan.md §2 — pushes queued
 // pending_actions to POST /service-requests/{id}/sync-batch "in client-
@@ -18,6 +21,8 @@ class SyncEngine {
   final ApiClient _client;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _syncing = false;
+  final _jobSyncs = <String, Future<bool>>{};
+  static const _batchSize = 100;
 
   SyncEngine(this._repo, this._client);
 
@@ -56,43 +61,64 @@ class SyncEngine {
   // cleanly (APPLIED/REPLAYED) — false if anything is still PENDING
   // (network failure) or ended REJECTED (a real business-rule conflict the
   // Sync Issues screen needs to surface, not retried automatically).
-  Future<bool> syncJob(String jobId) async {
-    final pending = await _repo.pendingForJob(jobId);
-    if (pending.isEmpty) return true;
+  Future<bool> syncJob(String jobId) => _jobSyncs.putIfAbsent(
+    jobId,
+    () => _syncPending(jobId).whenComplete(() => _jobSyncs.remove(jobId)),
+  );
 
+  Future<bool> _syncPending(String jobId) async {
+    var allOk = true;
+    while (true) {
+      final batch = await _repo.pendingForJob(jobId, limit: _batchSize);
+      if (batch.isEmpty) return allOk;
+      final result = await _sendBatch(jobId, batch);
+      if (result == null) return false;
+      allOk = allOk && result;
+    }
+  }
+
+  // A null result leaves the remaining actions queued in their original order.
+  Future<bool?> _sendBatch(String jobId, List<PendingAction> pending) async {
     final List<Map<String, dynamic>> actionsPayload = pending
-        .map((a) => {
-              'idempotencyKey': a.idempotencyKey,
-              'clientTimestamp': a.clientTimestamp.toIso8601String(),
-              'actionType': a.actionType,
-              'payload': jsonDecode(a.payloadJson),
-            })
+        .map(
+          (a) => {
+            'idempotencyKey': a.idempotencyKey,
+            'clientTimestamp': a.clientTimestamp.toIso8601String(),
+            'actionType': a.actionType,
+            'payload': jsonDecode(a.payloadJson),
+          },
+        )
         .toList();
 
     try {
-      final res = await _client.dio.post('/service-requests/$jobId/sync-batch',
-          data: {'actions': actionsPayload});
+      final res = await _client.dio.post(
+        '/service-requests/$jobId/sync-batch',
+        data: {'actions': actionsPayload},
+      );
       final results = (res.data['data'] as List).cast<Map<String, dynamic>>();
       final byKey = {for (final r in results) r['idempotencyKey'] as String: r};
 
+      if (pending.any((action) => !byKey.containsKey(action.idempotencyKey))) {
+        return null;
+      }
       var allOk = true;
       for (final action in pending) {
-        final result = byKey[action.idempotencyKey];
-        if (result == null) {
-          allOk = false;
-          continue;
-        } // Server didn't report on it — leave PENDING, retry next flush.
+        final result = byKey[action.idempotencyKey]!; // Server didn't report on it — leave PENDING, retry next flush.
         final status = result['status'] as String?;
         if (status == 'APPLIED' || status == 'REPLAYED') {
-          await _repo.markSynced(action.id,
-              message: result['message'] as String?);
+          await _repo.markSynced(
+            action.id,
+            message: result['message'] as String?,
+          );
         } else {
           // REJECTED — a genuine conflict (e.g. stale status transition),
           // not a connectivity problem. Surfaced on the Sync Issues screen,
           // never silently retried per the functional plan's "never silently
           // drop a conflict."
-          await _repo.markRejected(action.id,
-              (result['message'] as String?) ?? 'Rejected by server');
+          await _repo.markRejected(
+            action.id,
+            (result['message'] as String?) ?? 'Rejected by server',
+          );
           allOk = false;
         }
       }
@@ -105,13 +131,14 @@ class SyncEngine {
       // sit as "waiting to sync" forever while the screen claims success.
       // 401 (session), 408/429 (timeout / rate limit) and 5xx stay PENDING.
       final code = e.response?.statusCode;
-      final permanent = code != null &&
+      final permanent =
+          code != null &&
           code >= 400 &&
           code < 500 &&
           code != 401 &&
           code != 408 &&
           code != 429;
-      if (!permanent) return false;
+      if (!permanent) return null;
       final body = e.response?.data;
       final message = body is Map && body['message'] is String
           ? body['message'] as String
@@ -122,9 +149,8 @@ class SyncEngine {
       return false;
     } catch (_) {
       // Network/server unreachable — leave everything PENDING for the next
-      // connectivity-triggered or manual sync attempt. Not an error the user
-      // needs to see immediately; the queue itself is the source of truth.
-      return false;
+      // connectivity-triggered or manual sync attempt.
+      return null;
     }
   }
 }

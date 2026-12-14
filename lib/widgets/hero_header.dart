@@ -190,14 +190,17 @@ class HeroStat extends StatelessWidget {
   final String label;
   final int? value;
   final bool highlight;
+  final bool compact;
   final VoidCallback? onTap;
-  const HeroStat(
-      {super.key,
-      required this.icon,
-      required this.label,
-      required this.value,
-      this.highlight = false,
-      this.onTap});
+  const HeroStat({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.highlight = false,
+    this.compact = false,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -208,44 +211,57 @@ class HeroStat extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-            color: highlight
-                ? AppColors.lime400.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.09)),
+          color: highlight
+              ? AppColors.lime400.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.09),
+        ),
       ),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 7)
+              : const EdgeInsets.fromLTRB(14, 14, 12, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Icon(icon, color: AppColors.lime400, size: 17),
-                  const Spacer(),
-                  if (onTap != null)
-                    Icon(Icons.north_east_rounded,
-                        size: 14, color: Colors.white.withValues(alpha: 0.35)),
-                ],
+              if (!compact)
+                Row(
+                  children: [
+                    Icon(icon, color: AppColors.lime400, size: 17),
+                    const Spacer(),
+                    if (onTap != null)
+                      Icon(
+                        Icons.north_east_rounded,
+                        size: 14,
+                        color: Colors.white.withValues(alpha: 0.35),
+                      ),
+                  ],
+                ),
+              if (!compact) const SizedBox(height: 10),
+              Text(
+                value?.toString() ?? '—',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: compact ? 19 : 24,
+                  letterSpacing: -0.5,
+                  height: 1.05,
+                ),
               ),
-              const SizedBox(height: 10),
-              Text(value?.toString() ?? '—',
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 24,
-                      letterSpacing: -0.5,
-                      height: 1.05)),
               const SizedBox(height: 3),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.62),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.62),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),

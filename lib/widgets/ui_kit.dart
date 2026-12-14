@@ -115,12 +115,19 @@ class UiSectionLabel extends StatelessWidget {
   final String text;
   final Widget? trailing;
   final String? subtitle;
-  const UiSectionLabel(this.text, {super.key, this.trailing, this.subtitle});
+  final double bottomSpacing;
+  const UiSectionLabel(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.subtitle,
+    this.bottomSpacing = 12,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 2, bottom: 12, right: 2),
+      padding: EdgeInsets.only(left: 2, bottom: bottomSpacing, right: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -139,11 +146,14 @@ class UiSectionLabel extends StatelessWidget {
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
-                  Text(subtitle!,
-                      style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.muted)),
+                  Text(
+                    subtitle!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.muted,
+                    ),
+                  ),
                 ],
               ],
             ),

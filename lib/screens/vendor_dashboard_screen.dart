@@ -7,7 +7,6 @@ import '../providers/notification_providers.dart';
 import '../providers/vendor_management_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
-import '../widgets/app_bottom_nav.dart';
 
 import 'package:flutter/services.dart';
 
@@ -38,7 +37,8 @@ class VendorDashboardScreen extends ConsumerWidget {
             ref.invalidate(vendorTechniciansProvider);
           },
           child: ListView(
-            padding: EdgeInsets.only(bottom: bottomNavClearance(context)),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 12),
             children: [
               _Header(
                 vendorAsync: vendorAsync,
@@ -47,10 +47,10 @@ class VendorDashboardScreen extends ConsumerWidget {
                 onLogout: onLogout,
               ),
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
                 child: jobsAsync.when(
                   loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
+                    padding: EdgeInsets.symmetric(vertical: 24),
                     child: Center(child: CircularProgressIndicator()),
                   ),
                   error: (err, __) => UiCard(
@@ -94,6 +94,7 @@ class _Header extends StatelessWidget {
     );
 
     return HeroHeader(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
       backgroundImage: AppImages.fieldService,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -106,29 +107,7 @@ class _Header extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Wordmark(size: 24),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.heroLime.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          'PARTNER',
-                          style: TextStyle(
-                            color: AppColors.heroLime,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                      ),
-                    ],
+                    children: [const Wordmark(size: 24)],
                   ),
                 ),
               ),
@@ -161,17 +140,9 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 8),
           Text(
-            'Partner operations',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
-              fontSize: 13.5,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            companyName ?? (vendorAsync.isLoading ? '' : 'Vendor'),
+            companyName ?? 'Vendor operations',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -180,11 +151,12 @@ class _Header extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: HeroStat(
+                  compact: true,
                   icon: Icons.work_outline_rounded,
                   label: 'Total jobs',
                   value: jobsAsync.value?.length,
@@ -193,6 +165,7 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: HeroStat(
+                  compact: true,
                   icon: Icons.pending_actions_outlined,
                   label: 'Active',
                   highlight: true,
@@ -210,6 +183,7 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: HeroStat(
+                  compact: true,
                   icon: Icons.groups_outlined,
                   label: 'Active techs',
                   value: techniciansAsync.value != null ? activeTechs : null,
@@ -233,91 +207,161 @@ const _completedStatuses = {
 };
 const _cancelledStatuses = {'CANCELLED', 'REASSIGNMENT_REQUIRED'};
 
-class _JobsOverview extends StatelessWidget {
+class _JobsOverview extends StatefulWidget {
   final List<JobSummary> jobs;
   const _JobsOverview({required this.jobs});
 
   @override
+  State<_JobsOverview> createState() => _JobsOverviewState();
+}
+
+enum _JobQueue { attention, active, all }
+
+class _JobsOverviewState extends State<_JobsOverview> {
+  _JobQueue? _selected;
+
+  @override
   Widget build(BuildContext context) {
-    final total = jobs.length;
-    final completed = jobs
-        .where((j) => _completedStatuses.contains(j.status))
-        .length;
-    final cancelled = jobs
-        .where((j) => _cancelledStatuses.contains(j.status))
-        .length;
-    final active = total - completed - cancelled;
-    final actionable = jobs
+    final jobs = widget.jobs;
+    final active = jobs
         .where(
           (job) =>
               !_completedStatuses.contains(job.status) &&
-              !_cancelledStatuses.contains(job.status) &&
-              (newJobStatuses.contains(job.status) ||
-                  job.vendorTechnicianUserId == null),
+              !_cancelledStatuses.contains(job.status),
         )
         .toList();
-    final actionableIds = actionable.map((job) => job.id).toSet();
+    final attention = active
+        .where(
+          (job) =>
+              newJobStatuses.contains(job.status) ||
+              job.vendorTechnicianUserId == null,
+        )
+        .toList();
+    final selection =
+        _selected ??
+        (attention.isNotEmpty
+            ? _JobQueue.attention
+            : active.isNotEmpty
+            ? _JobQueue.active
+            : _JobQueue.all);
+    final visible = switch (selection) {
+      _JobQueue.attention => attention,
+      _JobQueue.active => active,
+      _JobQueue.all => jobs,
+    };
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (actionable.isNotEmpty) ...[
-          const UiSectionLabel('Needs attention'),
-          for (final job in actionable)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: JobCard(
-                job: job,
-                highlight: newJobStatuses.contains(job.status),
-                needsTechnician: job.vendorTechnicianUserId == null,
-              ),
-            ),
-          const SizedBox(height: 12),
-        ],
-        if (total > 0) ...[
-          // Equal-height cards; the week chart grows to fill its card.
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        if (jobs.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Wrap(
+              spacing: 6,
               children: [
-                Expanded(
-                  flex: 5,
-                  child: _StatusDonut(
-                    active: active,
-                    completed: completed,
-                    cancelled: cancelled,
-                  ),
+                _filter(
+                  'Needs attention',
+                  attention.length,
+                  _JobQueue.attention,
+                  selection,
                 ),
-                const SizedBox(width: 12),
-                Expanded(flex: 4, child: _WeekTrend(jobs: jobs)),
+                _filter('Active', active.length, _JobQueue.active, selection),
+                _filter('All jobs', jobs.length, _JobQueue.all, selection),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-        ],
-        if (jobs.isEmpty || actionable.length != jobs.length)
-          const UiSectionLabel('Other jobs'),
-        if (jobs.isEmpty)
-          const UiCard(
-            child: UiEmptyState(
-              icon: Icons.work_off_outlined,
-              title: 'No jobs yet',
-              message: 'Jobs assigned to your company will show up here.',
+        if (visible.isEmpty)
+          UiCard(
+            child: Text(
+              jobs.isEmpty
+                  ? 'No jobs assigned to your company yet.'
+                  : selection == _JobQueue.attention
+                  ? 'No jobs need attention.'
+                  : 'No active jobs.',
+              style: const TextStyle(color: AppColors.muted),
             ),
           )
         else
-          ...jobs
-              .where((job) => !actionableIds.contains(job.id))
-              .map(
-                (j) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: JobCard(
-                    job: j,
-                    highlight: newJobStatuses.contains(j.status),
-                  ),
-                ),
+          for (var i = 0; i < visible.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == visible.length - 1 ? 0 : 7),
+              child: JobCard(
+                job: visible[i],
+                highlight: newJobStatuses.contains(visible[i].status),
+                needsTechnician:
+                    active.contains(visible[i]) &&
+                    visible[i].vendorTechnicianUserId == null,
               ),
+            ),
+        if (jobs.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                leading: const Icon(Icons.insights_outlined),
+                title: const Text('Job activity'),
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final breakdown = _StatusDonut(
+                        active: active.length,
+                        completed: jobs
+                            .where(
+                              (job) => _completedStatuses.contains(job.status),
+                            )
+                            .length,
+                        cancelled: jobs
+                            .where(
+                              (job) => _cancelledStatuses.contains(job.status),
+                            )
+                            .length,
+                      );
+                      final trend = _WeekTrend(jobs: jobs);
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        child: constraints.maxWidth < 360
+                            ? Column(
+                                children: [
+                                  breakdown,
+                                  const SizedBox(height: 8),
+                                  trend,
+                                ],
+                              )
+                            : IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(child: breakdown),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: trend),
+                                  ],
+                                ),
+                              ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
+    );
+  }
+
+  Widget _filter(
+    String label,
+    int count,
+    _JobQueue queue,
+    _JobQueue selection,
+  ) {
+    return ChoiceChip(
+      label: Text('$label ($count)'),
+      showCheckmark: false,
+      selected: selection == queue,
+      onSelected: (_) => setState(() => _selected = queue),
     );
   }
 }

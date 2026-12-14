@@ -14,7 +14,6 @@ import '../providers/sync_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
 import '../widgets/partner_banner_carousel.dart';
-import '../widgets/app_bottom_nav.dart';
 import '../widgets/hero_header.dart';
 import '../widgets/job_card.dart';
 import '../widgets/live_location_card.dart';
@@ -83,9 +82,6 @@ class DashboardScreen extends ConsumerWidget {
             )
             .length ??
         0;
-    final todayTotal =
-        doneToday + active.where((j) => _isToday(j.scheduledDate)).length;
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -102,7 +98,8 @@ class DashboardScreen extends ConsumerWidget {
                 .catchError((_) => <JobSummary>[]);
           },
           child: ListView(
-            padding: EdgeInsets.only(bottom: bottomNavClearance(context)),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 6),
             children: [
               _Header(
                 profile: profile,
@@ -110,17 +107,16 @@ class DashboardScreen extends ConsumerWidget {
                 newCount: jobs.hasValue ? newJobs.length : null,
                 activeCount: jobs.hasValue ? active.length : null,
                 doneToday: completed.hasValue ? doneToday : null,
-                todayTotal: todayTotal,
               ),
               const _SyncBanner(),
               if (jobs.isLoading && !jobs.hasValue)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
+                  padding: EdgeInsets.symmetric(vertical: 24),
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (jobs.hasError && !jobs.hasValue)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   child: UiCard(
                     child: AppErrorView(
                       error: jobs.error!,
@@ -139,14 +135,19 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                 if (newJobs.isNotEmpty)
                   _Section(
-                    title: 'New requests',
-                    subtitle:
-                        'Review each assignment and confirm availability.',
+                    title: 'New requests (${newJobs.length})',
+                    trailing: newJobs.length > 2
+                        ? UiLinkButton(
+                            'See all',
+                            onTap: () =>
+                                pendingShellTab.value = ShellTab.myJobs,
+                          )
+                        : null,
                     child: Column(
                       children: [
-                        for (final j in newJobs)
+                        for (final j in newJobs.take(2))
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.only(bottom: 6),
                             child: JobCard(job: j, highlight: true),
                           ),
                       ],
@@ -163,7 +164,6 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                const _Section(title: 'Quick actions', child: _QuickActions()),
                 if (restToShow.isNotEmpty)
                   _Section(
                     title: todaysRest.isNotEmpty
@@ -177,16 +177,32 @@ class DashboardScreen extends ConsumerWidget {
                       children: [
                         for (final j in restToShow)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.only(bottom: 6),
                             child: JobCard(job: j),
                           ),
                       ],
                     ),
                   ),
               ],
-              const _Section(title: 'Your location', child: LiveLocationCard()),
               const Padding(
-                padding: EdgeInsets.only(top: 20),
+                padding: EdgeInsets.fromLTRB(14, 12, 14, 0),
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    leading: Icon(Icons.my_location_rounded),
+                    title: Text('Your location'),
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        child: LiveLocationCard(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
                 child: PartnerBannerCarousel(),
               ),
             ],
@@ -199,24 +215,18 @@ class DashboardScreen extends ConsumerWidget {
 
 class _Section extends StatelessWidget {
   final String title;
-  final String? subtitle;
   final Widget? trailing;
   final Widget child;
-  const _Section({
-    required this.title,
-    required this.child,
-    this.subtitle,
-    this.trailing,
-  });
+  const _Section({required this.title, required this.child, this.trailing});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          UiSectionLabel(title, subtitle: subtitle, trailing: trailing),
+          UiSectionLabel(title, trailing: trailing, bottomSpacing: 6),
           child,
         ],
       ),
@@ -230,22 +240,13 @@ class _Header extends ConsumerWidget {
   final int? newCount;
   final int? activeCount;
   final int? doneToday;
-  final int todayTotal;
   const _Header({
     required this.profile,
     required this.fallbackName,
     required this.newCount,
     required this.activeCount,
     required this.doneToday,
-    required this.todayTotal,
   });
-
-  String _greeting() {
-    final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -256,11 +257,10 @@ class _Header extends ConsumerWidget {
     final place = p == null
         ? null
         : [p.branchName, p.teamName].whereType<String>().join(' • ');
-    final done = doneToday ?? 0;
-    final progress = todayTotal == 0 ? 0.0 : done / todayTotal;
 
     return HeroHeader(
-      backgroundImage: AppImages.appliancesDark,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+      backgroundImage: AppImages.fieldService,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -273,15 +273,19 @@ class _Header extends ConsumerWidget {
                   alignment: Alignment.centerLeft,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Wordmark(size: 24),
-                      SizedBox(width: 8),
-                      HeroTag('FIELD SERVICE'),
-                    ],
+                    children: [Wordmark(size: 24)],
                   ),
                 ),
               ),
               const SizedBox(width: 8),
+              HeroIconButton(
+                icon: Icons.cloud_sync_outlined,
+                tooltip: 'Sync status',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SyncStatusScreen()),
+                ),
+              ),
+              const SizedBox(width: 6),
               HeroIconButton(
                 icon: Icons.notifications_none_rounded,
                 tooltip: 'Notifications',
@@ -298,23 +302,14 @@ class _Header extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 8),
           Text(
-            _greeting(),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.65),
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            firstName.isEmpty ? 'Welcome back' : firstName,
+            firstName.isEmpty ? 'Jobs overview' : firstName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 28,
+              fontSize: 23,
               letterSpacing: -0.8,
               fontWeight: FontWeight.w800,
             ),
@@ -344,11 +339,12 @@ class _Header extends ConsumerWidget {
               ],
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: HeroStat(
+                  compact: true,
                   icon: Icons.notifications_active_rounded,
                   label: 'New',
                   value: newCount,
@@ -359,6 +355,7 @@ class _Header extends ConsumerWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: HeroStat(
+                  compact: true,
                   icon: Icons.handyman_rounded,
                   label: 'Active',
                   value: activeCount,
@@ -368,6 +365,7 @@ class _Header extends ConsumerWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: HeroStat(
+                  compact: true,
                   icon: Icons.verified_rounded,
                   label: 'Done today',
                   value: doneToday,
@@ -376,34 +374,6 @@ class _Header extends ConsumerWidget {
               ),
             ],
           ),
-          if (todayTotal > 0 && doneToday != null) ...[
-            const SizedBox(height: 15),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '$done of $todayTotal scheduled jobs complete',
-                    style: const TextStyle(
-                      color: AppColors.slate200,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                SizedBox(
-                  width: 70,
-                  child: LinearProgressIndicator(
-                    value: progress.clamp(0.0, 1.0),
-                    minHeight: 5,
-                    borderRadius: BorderRadius.circular(12),
-                    color: AppColors.heroLime,
-                    backgroundColor: Colors.white12,
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );
@@ -445,7 +415,7 @@ class _UpNextCard extends StatelessWidget {
             children: [
               // Status band.
               Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
@@ -487,7 +457,7 @@ class _UpNextCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -505,7 +475,7 @@ class _UpNextCard extends StatelessWidget {
                     if (job.city.isNotEmpty)
                       _line(Icons.place_rounded, job.city),
                     if (when.isNotEmpty) _line(Icons.schedule_rounded, when),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         if (job.customerMobile != null) ...[
@@ -581,128 +551,6 @@ class _UpNextCard extends StatelessWidget {
   );
 }
 
-class _QuickActions extends ConsumerWidget {
-  const _QuickActions();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final queued = (ref.watch(pendingActionsProvider).valueOrNull ?? const [])
-        .where((a) => a.status != 'SYNCED')
-        .length;
-    final unread = ref.watch(unreadNotificationCountProvider).valueOrNull ?? 0;
-    void push(Widget screen) =>
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
-
-    return Row(
-      children: [
-        _QuickAction(
-          icon: Icons.assignment_rounded,
-          label: 'My Jobs',
-          color: AppColors.green,
-          onTap: () => pendingShellTab.value = ShellTab.myJobs,
-        ),
-        _QuickAction(
-          icon: Icons.history_rounded,
-          label: 'History',
-          color: AppColors.info,
-          onTap: () => pendingShellTab.value = ShellTab.history,
-        ),
-        _QuickAction(
-          icon: Icons.cloud_sync_rounded,
-          label: 'Sync',
-          color: AppColors.violet,
-          badge: queued,
-          onTap: () => push(const SyncStatusScreen()),
-        ),
-        _QuickAction(
-          icon: Icons.notifications_rounded,
-          label: 'Alerts',
-          color: AppColors.warning,
-          badge: unread,
-          onTap: () => push(const NotificationCenterScreen()),
-        ),
-      ],
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final int badge;
-  final VoidCallback onTap;
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.badge = 0,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: UiCard(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          radius: 20,
-          onTap: onTap,
-          child: Column(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  UiIconTile(icon: icon, color: color, size: 44),
-                  if (badge > 0)
-                    Positioned(
-                      right: -6,
-                      top: -6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        constraints: const BoxConstraints(minWidth: 18),
-                        decoration: BoxDecoration(
-                          color: AppColors.urgent,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        child: Text(
-                          badge > 9 ? '9+' : '$badge',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                maxLines: 1,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink2,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// Shown only while offline actions are queued or were rejected — tapping
-// opens the Sync Status screen.
 class _SyncBanner extends ConsumerWidget {
   const _SyncBanner();
 
@@ -719,7 +567,7 @@ class _SyncBanner extends ConsumerWidget {
     final rejected = queued.where((a) => a.status == 'REJECTED').length;
     final color = rejected > 0 ? AppColors.urgent : AppColors.warning;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
       child: UiCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         color: Color.alphaBlend(color.withValues(alpha: 0.07), Colors.white),

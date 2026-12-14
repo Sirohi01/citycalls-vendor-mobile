@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../widgets/lazy_tab_stack.dart';
 import '../app_navigator.dart';
 import '../models/job_models.dart';
+import '../sync/sync_engine.dart';
 import '../providers/auth_providers.dart';
 import '../providers/job_providers.dart';
 import '../providers/notification_providers.dart';
@@ -38,6 +40,8 @@ class _MainShellState extends ConsumerState<MainShell>
   // back button walks back through these instead of closing the app.
   final List<int> _tabHistory = [];
   Timer? _refreshTimer;
+  late final TransitTracker _transitTracker;
+  late final SyncEngine _syncEngine;
   ProviderSubscription<AsyncValue<List<JobSummary>>>? _jobsSub;
 
   static const _tabs = [
@@ -52,6 +56,8 @@ class _MainShellState extends ConsumerState<MainShell>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     pendingShellTab.addListener(_applyPendingTab);
+    _transitTracker = ref.read(transitTrackerProvider);
+    _syncEngine = ref.read(syncEngineProvider);
 
     // Keep live-location pings running for every job the technician is
     // travelling to, whatever screen they're on (transit_tracking_provider).
@@ -59,7 +65,7 @@ class _MainShellState extends ConsumerState<MainShell>
         (_, next) {
       final jobs = next.valueOrNull;
       if (jobs == null) return;
-      ref.read(transitTrackerProvider).update(jobs
+      _transitTracker.update(jobs
           .where((j) => j.status == 'TECHNICIAN_EN_ROUTE')
           .map((j) => j.id));
     }, fireImmediately: true);
@@ -67,7 +73,9 @@ class _MainShellState extends ConsumerState<MainShell>
     _refreshTimer = Timer.periodic(_refreshEvery, (_) => _refreshJobs());
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(syncEngineProvider).syncAll();
+      if (!mounted) return;
+      _syncEngine.startWatchingConnectivity();
+      _syncEngine.syncAll();
       final role = ref.read(authProvider).user?.role;
       ref.read(pushNotificationServiceProvider).initialize(role: role);
       _applyPendingTab();
@@ -80,6 +88,8 @@ class _MainShellState extends ConsumerState<MainShell>
     pendingShellTab.removeListener(_applyPendingTab);
     _refreshTimer?.cancel();
     _jobsSub?.close();
+    _transitTracker.dispose();
+    _syncEngine.dispose();
     super.dispose();
   }
 
@@ -88,15 +98,21 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(syncEngineProvider).syncAll();
+      _syncEngine.syncAll();
       _refreshJobs();
     }
   }
 
   void _refreshJobs() {
     if (!mounted) return;
-    ref.invalidate(allJobsProvider);
-    ref.invalidate(unreadNotificationCountProvider);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (!ref.read(allJobsProvider).isLoading) {
+      ref.invalidate(allJobsProvider);
+    }
+    if (!ref.read(unreadNotificationCountProvider).isLoading) {
+      ref.invalidate(unreadNotificationCountProvider);
+    }
   }
 
   void _applyPendingTab() {
@@ -169,7 +185,7 @@ class _MainShellState extends ConsumerState<MainShell>
           if (!didPop) _handleBack();
         },
         child: Scaffold(
-          body: IndexedStack(index: _index, children: _tabs),
+          body: LazyTabStack(index: _index, children: _tabs),
           bottomNavigationBar: AppBottomNav(
             currentIndex: _index,
             onTap: _selectTab,

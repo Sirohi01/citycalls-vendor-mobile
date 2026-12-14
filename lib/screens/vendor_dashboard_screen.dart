@@ -107,7 +107,7 @@ class _Header extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [const Wordmark(size: 24)],
+                    children: [const Wordmark()],
                   ),
                 ),
               ),

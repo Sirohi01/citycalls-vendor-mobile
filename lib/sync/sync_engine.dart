@@ -21,7 +21,7 @@ class SyncEngine {
   final ApiClient _client;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _syncing = false;
-  final _jobSyncs = <String, Future<bool>>{};
+  final _jobSyncs = <({String jobId, int generation}), Future<bool>>{};
   static const _batchSize = 100;
 
   SyncEngine(this._repo, this._client);
@@ -47,9 +47,15 @@ class SyncEngine {
   Future<void> syncAll() async {
     if (_syncing) return;
     _syncing = true;
+    final generation = _client.sessionGeneration;
     try {
+      if (await _client.readAccessToken() == null ||
+          generation != _client.sessionGeneration) {
+        return;
+      }
       final jobIds = await _repo.jobIdsWithPendingActions();
       for (final jobId in jobIds) {
+        if (generation != _client.sessionGeneration) return;
         await syncJob(jobId);
       }
     } finally {
@@ -61,20 +67,27 @@ class SyncEngine {
   // cleanly (APPLIED/REPLAYED) — false if anything is still PENDING
   // (network failure) or ended REJECTED (a real business-rule conflict the
   // Sync Issues screen needs to surface, not retried automatically).
-  Future<bool> syncJob(String jobId) => _jobSyncs.putIfAbsent(
-    jobId,
-    () => _syncPending(jobId).whenComplete(() => _jobSyncs.remove(jobId)),
-  );
+  Future<bool> syncJob(String jobId) {
+    final key = (jobId: jobId, generation: _client.sessionGeneration);
+    return _jobSyncs.putIfAbsent(
+      key,
+      () => _syncPending(jobId, key.generation)
+          .whenComplete(() => _jobSyncs.remove(key)),
+    );
+  }
 
-  Future<bool> _syncPending(String jobId) async {
+  Future<bool> _syncPending(String jobId, int generation) async {
+    if (await _client.readAccessToken() == null) return false;
     var allOk = true;
-    while (true) {
+    while (generation == _client.sessionGeneration) {
       final batch = await _repo.pendingForJob(jobId, limit: _batchSize);
+      if (generation != _client.sessionGeneration) return false;
       if (batch.isEmpty) return allOk;
       final result = await _sendBatch(jobId, batch);
       if (result == null) return false;
       allOk = allOk && result;
     }
+    return false;
   }
 
   // A null result leaves the remaining actions queued in their original order.

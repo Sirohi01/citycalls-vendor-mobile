@@ -18,7 +18,6 @@ final syncRepositoryProvider = Provider<SyncRepository>((ref) {
 
 final syncEngineProvider = Provider<SyncEngine>((ref) {
   final engine = SyncEngine(ref.watch(syncRepositoryProvider), ref.watch(apiClientProvider));
-  engine.startWatchingConnectivity();
   ref.onDispose(engine.dispose);
   return engine;
 });

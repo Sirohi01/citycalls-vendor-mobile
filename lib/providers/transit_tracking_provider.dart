@@ -17,6 +17,8 @@ class TransitTracker {
   final JobRepository _repo;
   Timer? _timer;
   Set<String> _jobIds = {};
+  var _generation = 0;
+  var _pinging = false;
 
   TransitTracker(this._repo);
 
@@ -34,7 +36,9 @@ class TransitTracker {
   }
 
   Future<void> _pingAll() async {
-    if (_jobIds.isEmpty) return;
+    if (_jobIds.isEmpty || _pinging) return;
+    _pinging = true;
+    final generation = _generation;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return;
       var permission = await Geolocator.checkPermission();
@@ -48,15 +52,20 @@ class TransitTracker {
       final position = await Geolocator.getCurrentPosition(
           locationSettings:
               const LocationSettings(accuracy: LocationAccuracy.high));
-      for (final id in _jobIds) {
+      for (final id in _jobIds.toList()) {
+        if (generation != _generation || !_jobIds.contains(id)) break;
         await _repo.sendLocationPing(id, position.latitude, position.longitude);
       }
     } catch (_) {
       // Best-effort — a missed ping is simply replaced by the next one.
+    } finally {
+      _pinging = false;
     }
   }
 
   void dispose() {
+    _generation++;
+    _jobIds = {};
     _timer?.cancel();
     _timer = null;
   }

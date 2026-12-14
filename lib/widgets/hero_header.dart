@@ -133,29 +133,17 @@ class _DotGrid extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-// "CityCalls" wordmark as text (lime City + white Calls), as in the
-// customer app's top bar — the logo asset is used on the black login screens.
 class Wordmark extends StatelessWidget {
-  final double size;
-  const Wordmark({super.key, this.size = 24});
+  const Wordmark({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Text.rich(
-      TextSpan(
-        style: TextStyle(
-            fontSize: size,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-            height: 1),
-        children: const [
-          TextSpan(text: 'City', style: TextStyle(color: AppColors.heroLime)),
-          TextSpan(
-              text: 'Calls',
-              style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w500)),
-        ],
-      ),
+    return Image.asset(
+      'assets/images/logo.png',
+      width: 105,
+      height: 30,
+      fit: BoxFit.contain,
+      semanticLabel: 'CityCalls',
     );
   }
 }

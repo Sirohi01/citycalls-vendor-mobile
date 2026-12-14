@@ -76,6 +76,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier(this._repository, this._client) : super(const AuthState());
 
   Future<void> requestOtp(String mobile) async {
+    if (state.isLoading) return;
     state = state.copyWith(isLoading: true, errorMessage: null, mobile: mobile);
     try {
       await _repository.requestOtp(mobile);
@@ -89,6 +90,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> verifyOtp(String otp) async {
+    if (state.isLoading) return;
     final mobile = state.mobile;
     if (mobile == null) return;
     state = state.copyWith(isLoading: true, errorMessage: null);
@@ -148,7 +150,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(
           user: user, step: AuthStep.loggedIn, sessionChecked: true);
     } catch (e) {
-      final serverRejected = e is DioException && e.response != null;
+      final serverRejected = e is DioException && e.response?.statusCode == 401;
       final cached = serverRejected ? null : await _repository.readCachedUser();
       if (cached != null && await _client.readRefreshToken() != null) {
         state = state.copyWith(

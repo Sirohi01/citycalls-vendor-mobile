@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/session_actions.dart';
 import '../models/employee_models.dart';
 import '../providers/auth_providers.dart';
 import '../providers/employee_providers.dart';
-import '../providers/push_providers.dart';
 import '../providers/sync_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
@@ -13,7 +13,6 @@ import '../widgets/hero_header.dart';
 import '../widgets/state_views.dart';
 import '../widgets/ui_kit.dart';
 import 'notification_center_screen.dart';
-import 'otp_request_screen.dart';
 import 'sync_status_screen.dart';
 
 // Per docs/rohit/06-vendor-app-screen-list.md "Profile" — profile view,
@@ -325,14 +324,8 @@ class _AppSection extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true) return;
-    await ref.read(pushNotificationServiceProvider).unregisterCurrentToken();
-    await ref.read(authProvider.notifier).logout();
-    if (context.mounted) {
-      Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const OtpRequestScreen()),
-          (route) => false);
-    }
+    if (confirmed != true || !context.mounted) return;
+    await signOut(context);
   }
 
   @override

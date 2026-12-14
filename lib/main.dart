@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app_navigator.dart';
+import 'data/session_actions.dart';
 import 'data/api_client.dart';
 import 'providers/auth_providers.dart';
 import 'screens/otp_request_screen.dart';
@@ -61,9 +62,12 @@ class _CityCallsVendorAppState extends ConsumerState<CityCallsVendorApp> {
     // SplashScreen handles a missing/expired session on first load itself.
     if (SplashScreen.bootstrapping) return;
     ref.read(authProvider.notifier).sessionEnded();
+    resetSessionState(ProviderScope.containerOf(context));
     appNavigator?.pushAndRemoveUntil(
-      MaterialPageRoute(
-          builder: (_) => const OtpRequestScreen(sessionExpired: true)),
+      PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => const OtpRequestScreen(sessionExpired: true),
+        transitionDuration: Duration.zero,
+      ),
       (route) => false,
     );
   }

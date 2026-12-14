@@ -273,7 +273,7 @@ class _Header extends ConsumerWidget {
                   alignment: Alignment.centerLeft,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [Wordmark(size: 24)],
+                    children: [Wordmark()],
                   ),
                 ),
               ),

@@ -20,6 +20,16 @@ class PushNotificationService {
   PushNotificationService(this._employeeRepo, this._authRepo);
 
   bool _tapHandlersAttached = false;
+  bool _active = false;
+  int _generation = 0;
+
+  void stop() {
+    _active = false;
+    _generation++;
+    _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+  }
+
   // Which endpoint holds this account's token: employees keep it on their
   // Employee record, vendor staff on their User (no Employee record).
   bool _onEmployeeRecord = true;
@@ -37,13 +47,19 @@ class PushNotificationService {
   // endpoint just 404s — swallowed; in-app notifications still work.)
   Future<void> initialize({required String? role}) async {
     if (!isAvailable) return;
+    stop();
+    _active = true;
+    final generation = _generation;
     _onEmployeeRecord = isEmployeeRole(role);
     try {
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, badge: true, sound: true);
 
+      if (generation != _generation) return;
       final token = await messaging.getToken();
+      if (generation != _generation) return;
       if (token != null) await _registerSafely(token);
+      if (generation != _generation) return;
       // Tokens rotate (reinstall, data clear, FCM-side refresh).
       _tokenRefreshSub ??= messaging.onTokenRefresh.listen(_registerSafely);
       _attachTapHandlers(messaging);
@@ -55,6 +71,7 @@ class PushNotificationService {
   StreamSubscription<String>? _tokenRefreshSub;
 
   Future<void> _registerSafely(String token) async {
+    if (!_active) return;
     try {
       if (_onEmployeeRecord) {
         await _employeeRepo.registerFcmToken(token);
@@ -75,12 +92,14 @@ class PushNotificationService {
     FirebaseMessaging.onMessageOpenedApp.listen(_openFor);
     // A push that launched the app from terminated state is only readable
     // once, here.
+    final generation = _generation;
     messaging.getInitialMessage().then((message) {
-      if (message != null) _openFor(message);
+      if (generation == _generation && message != null) _openFor(message);
     });
   }
 
   void _openFor(RemoteMessage message) {
+    if (!_active) return;
     final navigator = appNavigator;
     if (navigator == null) return;
     final triggerKey =
@@ -101,6 +120,7 @@ class PushNotificationService {
   // same device, would receive the previous technician's job alerts too,
   // since registerFcmToken uses $addToSet without ever clearing old owners).
   Future<void> unregisterCurrentToken() async {
+    stop();
     if (!isAvailable) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();

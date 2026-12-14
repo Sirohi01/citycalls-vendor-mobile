@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/session_actions.dart';
+import '../widgets/lazy_tab_stack.dart';
 import '../providers/auth_providers.dart';
 import '../providers/push_providers.dart';
 import '../theme/app_theme.dart';
@@ -9,7 +11,6 @@ import '../widgets/ui_kit.dart';
 import 'vendor_dashboard_screen.dart';
 import 'vendor_roster_screen.dart';
 import 'vendor_payouts_screen.dart';
-import 'otp_request_screen.dart';
 
 // VENDOR_OWNER / VENDOR_MANAGER shell — company view rather than field work
 // (see role_router.dart). Same bottom bar as MainShell / the customer app.
@@ -28,6 +29,7 @@ class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell> {
     super.initState();
     // Owners/managers get the "new job assigned to your company" push too.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref
           .read(pushNotificationServiceProvider)
           .initialize(role: ref.read(authProvider).user?.role);
@@ -54,15 +56,8 @@ class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell> {
         ],
       ),
     );
-    if (confirmed != true) return;
-    // Otherwise this phone keeps getting the company's job alerts after logout.
-    await ref.read(pushNotificationServiceProvider).unregisterCurrentToken();
-    await ref.read(authProvider.notifier).logout();
-    if (mounted) {
-      Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const OtpRequestScreen()),
-          (route) => false);
-    }
+    if (confirmed != true || !mounted) return;
+    await signOut(context);
   }
 
   @override
@@ -91,7 +86,7 @@ class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell> {
           if (!didPop) setState(() => _index = 0);
         },
         child: Scaffold(
-          body: IndexedStack(index: _index, children: tabs),
+          body: LazyTabStack(index: _index, children: tabs),
           bottomNavigationBar: AppBottomNav(
             currentIndex: _index,
             onTap: (i) => setState(() => _index = i),

@@ -256,7 +256,7 @@ class _WorkProgressScreenState extends ConsumerState<WorkProgressScreen> {
             onRemove: (f) => setState(() => _afterPhotos.remove(f)),
           ),
           const SizedBox(height: 12),
-          const Text('Photos need an internet connection to upload.',
+          const Text('No internet? Photos are saved on the phone and upload by themselves later.',
               style: TextStyle(fontSize: 12, color: AppColors.faint)),
         ],
       ),

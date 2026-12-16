@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
+
+// The phone build opens SQLite through dart:ffi, which doesn't exist on the
+// web. The web build (used only for design previews) gets a stub instead.
+import 'db_connection_native.dart'
+    if (dart.library.js_interop) 'db_connection_web.dart';
 
 part 'local_database.g.dart';
 
@@ -44,15 +44,4 @@ class LocalDatabase extends _$LocalDatabase {
   int get schemaVersion => 1;
 }
 
-LazyDatabase _openConnection() {
-  return LazyDatabase(() async {
-    // Per sqlite3_flutter_libs docs — must run before any sqlite3 API use on
-    // Android/iOS so the bundled native library is picked up.
-    if (Platform.isAndroid || Platform.isIOS) {
-      await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
-    }
-    final dbFolder = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dbFolder.path, 'citycalls_vendor.sqlite'));
-    return NativeDatabase.createInBackground(file);
-  });
-}
+QueryExecutor _openConnection() => openAppDatabase();

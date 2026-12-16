@@ -35,6 +35,8 @@ class VendorRosterScreen extends ConsumerWidget {
       padding: EdgeInsets.only(bottom: bottomNavClearance(context) - 8),
       child: FloatingActionButton.extended(
         heroTag: 'add-technician',
+        backgroundColor: AppColors.ink,
+        foregroundColor: Colors.white,
         onPressed: () => _add(context, ref),
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Add technician'),

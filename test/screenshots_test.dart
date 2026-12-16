@@ -25,21 +25,13 @@ import 'package:citycalls_vendor/screens/reschedule_screen.dart';
 import 'package:citycalls_vendor/sync/sync_engine.dart';
 import 'package:citycalls_vendor/sync/sync_repository.dart';
 import 'support/fake_backend.dart';
+import 'support/preview_fixtures.dart';
 import 'package:geolocator/geolocator.dart';
 
-import 'package:citycalls_vendor/models/auth_models.dart';
-import 'package:citycalls_vendor/models/employee_models.dart';
 import 'package:citycalls_vendor/models/invoice_models.dart';
 import 'package:citycalls_vendor/models/job_models.dart';
-import 'package:citycalls_vendor/models/notification_models.dart';
-import 'package:citycalls_vendor/models/vendor_models.dart';
-import 'package:citycalls_vendor/providers/auth_providers.dart';
-import 'package:citycalls_vendor/providers/employee_providers.dart';
 import 'package:citycalls_vendor/providers/job_providers.dart';
 import 'package:citycalls_vendor/providers/location_providers.dart';
-import 'package:citycalls_vendor/providers/notification_providers.dart';
-import 'package:citycalls_vendor/providers/sync_providers.dart';
-import 'package:citycalls_vendor/providers/vendor_management_providers.dart';
 import 'package:citycalls_vendor/screens/completion_screen.dart';
 import 'package:citycalls_vendor/screens/dashboard_screen.dart';
 import 'package:citycalls_vendor/screens/estimate_form_screen.dart';
@@ -98,211 +90,6 @@ Future<void> _loadFonts() async {
   await icons.load();
 }
 
-final _now = DateTime.now();
-
-JobSummary _job(String n, String status,
-        {String service = 'AC Repair & Service',
-        String customer = 'Amit Sharma',
-        String priority = 'NORMAL',
-        int dayOffset = 0}) =>
-    JobSummary(
-      id: 'job$n',
-      number: 'SR-2026-00$n',
-      status: status,
-      priority: priority,
-      serviceName: service,
-      customerName: customer,
-      customerMobile: '9876543210',
-      city: 'Gurugram',
-      scheduledDate: _now.add(Duration(days: dayOffset)),
-      scheduledSlot: '10:00 AM - 12:00 PM',
-    );
-
-final _jobs = [
-  _job('41', 'ASSIGNED_TO_VENDOR', priority: 'URGENT'),
-  _job('42', 'TECHNICIAN_EN_ROUTE',
-      service: 'Washing Machine Repair', customer: 'Priya Verma'),
-  _job('43', 'WORK_IN_PROGRESS',
-      service: 'Refrigerator Gas Refill', customer: 'Rahul Gupta'),
-  _job('44', 'PAYMENT_PENDING',
-      service: 'RO Water Purifier Service', customer: 'Sunita Devi'),
-  _job('38', 'PAID', service: 'Chimney Cleaning', dayOffset: -1),
-  _job('37', 'CLOSED', service: 'TV Wall Mounting', dayOffset: -2),
-  _job('36', 'CANCELLED', service: 'AC Installation', dayOffset: -3),
-];
-
-JobDetail _detail(String status) => JobDetail(
-      id: 'job41',
-      number: 'SR-2026-0041',
-      serviceId: 'svc1',
-      status: status,
-      priority: 'URGENT',
-      serviceName: 'AC Repair & Service',
-      customerName: 'Amit Sharma',
-      customerMobile: '9876543210',
-      customerId: 'cust1',
-      branchId: 'branch1',
-      addressLine: 'B-204, Palm Heights, Sector 49, Gurugram, Haryana, 122018',
-      symptoms: const ['Not cooling', 'Water leaking', 'Unusual noise'],
-      notes: 'AC stopped cooling since yesterday evening. Please bring gas.',
-      images: const [],
-      scheduledDate: _now,
-      scheduledSlot: '10:00 AM - 12:00 PM',
-      slaDueAt: _now.add(const Duration(hours: 5)),
-      product: CustomerProductInfo(
-          brand: 'Voltas',
-          productType: 'Split AC',
-          modelNumber: '183V CZT',
-          warrantyExpiresAt: _now.add(const Duration(days: 120))),
-    );
-
-final _profile = EmployeeProfile(
-  id: 'e1',
-  name: 'Rohit Kumar',
-  mobile: '9811122233',
-  email: 'rohit@citycalls.in',
-  branchName: 'Gurugram Central',
-  subBranchName: 'Sector 49',
-  teamName: 'AC Team A',
-  skills: const ['AC Repair', 'Refrigerator', 'Washing Machine'],
-  certifications: const ['HVAC Level 2'],
-  availability:
-      List.generate(7, (d) => AvailabilityDay(day: d, available: d != 0)),
-  dailyCapacity: 6,
-  active: true,
-);
-
-PendingAction _action(int id, String type, String status,
-        {String payload = '{}', String? message}) =>
-    PendingAction(
-      id: id,
-      jobId: 'job4$id',
-      actionType: type,
-      payloadJson: payload,
-      idempotencyKey: 'k$id',
-      clientTimestamp: _now.subtract(Duration(minutes: 7 * id)),
-      status: status,
-      resultMessage: message,
-      createdAt: _now,
-    );
-
-final _queue = [
-  _action(1, 'STATUS_CHANGE', 'REJECTED',
-      payload: '{"toStatus":"WORK_STARTED"}',
-      message: 'Invalid transition from ACCEPTED to WORK_STARTED'),
-  _action(2, 'ADD_PARTS', 'PENDING'),
-  _action(3, 'UPDATE_WORK', 'PENDING'),
-  _action(4, 'UPDATE_INSPECTION', 'SYNCED'),
-];
-
-class _FakeAuth extends AuthNotifier {
-  _FakeAuth(Ref ref, AuthState initial)
-      : super(ref.read(authRepositoryProvider), ref.read(apiClientProvider)) {
-    state = initial;
-  }
-}
-
-List<Override> _overrides({String role = 'TECHNICIAN', bool otpSent = false}) =>
-    [
-      authProvider.overrideWith((ref) => _FakeAuth(
-          ref,
-          AuthState(
-              step: otpSent ? AuthStep.otpSent : AuthStep.loggedIn,
-              mobile: '9811122233',
-              sessionChecked: true,
-              user: otpSent
-                  ? null
-                  : AuthUser(
-                      id: 'u1',
-                      name: 'Rohit Kumar',
-                      role: role,
-                      vendorId: 'v1')))),
-      myEmployeeProfileProvider.overrideWith((ref) => _profile),
-      allJobsProvider.overrideWith((ref) => _jobs),
-      jobVisitsProvider.overrideWith((ref, id) => const <ServiceVisit>[]),
-      unreadNotificationCountProvider.overrideWith((ref) => 3),
-      pendingActionsProvider.overrideWith((ref) => Stream.value(_queue)),
-      locationPermissionProvider
-          .overrideWith((ref) => LocationPermissionState.denied),
-      serviceDiagnosticsProvider.overrideWith((ref, id) => ServiceDiagnostics(
-            symptoms: [
-              MasterOption(id: 's1', label: 'Not cooling'),
-              MasterOption(id: 's2', label: 'Water leaking'),
-              MasterOption(id: 's3', label: 'Unusual noise'),
-            ],
-            defects: [
-              MasterOption(id: 'd1', label: 'Gas leakage'),
-              MasterOption(id: 'd2', label: 'Compressor fault'),
-            ],
-            solutionTypes: [
-              MasterOption(id: 'x1', label: 'Gas refill'),
-              MasterOption(id: 'x2', label: 'Part replacement'),
-            ],
-          )),
-      notificationsProvider.overrideWith((ref) => [
-            AppNotification(
-                id: 'n1',
-                subject: 'New job assigned',
-                body:
-                    'SR-2026-0041 — AC Repair & Service in Gurugram has been assigned to you.',
-                channel: 'PUSH',
-                status: 'SENT',
-                createdAt: _now.subtract(const Duration(minutes: 12))),
-            AppNotification(
-                id: 'n2',
-                subject: 'Estimate approved',
-                body: 'The customer approved the estimate for SR-2026-0043.',
-                channel: 'PUSH',
-                status: 'SENT',
-                readAt: _now,
-                createdAt: _now.subtract(const Duration(hours: 3))),
-          ]),
-      ownVendorProvider.overrideWith((ref) => VendorCompany(
-          id: 'v1',
-          companyName: 'CoolTech Services Pvt Ltd',
-          active: true,
-          blacklisted: false)),
-      vendorJobsProvider.overrideWith((ref) => _jobs),
-      vendorTechniciansProvider.overrideWith((ref) => [
-            VendorTechnicianEntry(
-                id: 't1',
-                name: 'Suresh Yadav',
-                mobile: '9811100001',
-                skills: const ['AC Repair', 'Refrigerator'],
-                active: true),
-            VendorTechnicianEntry(
-                id: 't2',
-                name: 'Imran Khan',
-                mobile: '9811100002',
-                skills: const ['Washing Machine'],
-                active: true),
-            VendorTechnicianEntry(
-                id: 't3',
-                name: 'Deepak Singh',
-                skills: const [],
-                active: false),
-          ]),
-      vendorInvoicesProvider.overrideWith((ref) => [
-            VendorInvoice(
-                id: 'i1',
-                number: 'VINV-0012',
-                grossAmount: 18500,
-                commissionAmount: 2775,
-                netAmount: 15725,
-                status: 'APPROVED'),
-          ]),
-      vendorPayoutsProvider.overrideWith((ref) => [
-            VendorPayout(
-                id: 'p1',
-                number: 'PO-0007',
-                amount: 15725,
-                status: 'PAID',
-                reference: 'UTR 4412900871'),
-            VendorPayout(
-                id: 'p2', number: 'PO-0008', amount: 9200, status: 'PENDING'),
-          ]),
-    ];
-
 void main() {
   if (autoUpdateGoldenFiles) setUpAll(_loadFonts);
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -326,7 +113,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(ProviderScope(
-        overrides: [..._overrides(role: role, otpSent: otpSent), ...extra],
+        overrides: [...previewOverrides(role: role, otpSent: otpSent), ...extra],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           // TEXT_SCALE=1.3 renders as on a phone with large font settings.
@@ -383,15 +170,15 @@ void main() {
       );
 
   List<Override> detail(String status) => [
-        jobDetailProvider.overrideWith((ref, id) => _detail(status)),
+        jobDetailProvider.overrideWith((ref, id) => previewDetail(status)),
       ];
 
   shot('01_login', const OtpRequestScreen());
   shot('02_otp', const OtpVerifyScreen(), otpSent: true);
   shot('03_home', withNav(const DashboardScreen(), 0));
-  shot('04_my_jobs', withNav(const MyJobsScreen(), 1));
+  shot('04_mypreviewJobs', withNav(const MyJobsScreen(), 1));
   shot('05_history', withNav(const JobHistoryScreen(), 2));
-  shot('06_profile', withNav(const ProfileScreen(), 3));
+  shot('06previewProfile', withNav(const ProfileScreen(), 3));
   shot('07_job_new', const JobDetailScreen(jobId: 'job41'),
       extra: detail('ASSIGNED_TO_VENDOR'));
   shot('08_job_working', const JobDetailScreen(jobId: 'job41'),
@@ -407,16 +194,16 @@ void main() {
     await tester.tap(find.text('Add Part').last);
     await tester.pump(const Duration(milliseconds: 600));
   });
-  shot('14_estimate', EstimateFormScreen(job: _detail('INSPECTION_COMPLETED')));
+  shot('14_estimate', EstimateFormScreen(job: previewDetail('INSPECTION_COMPLETED')));
   shot('15_complete', const CompletionScreen(jobId: 'job41'));
   shot('16_signature', const SignatureCaptureScreen());
-  shot('17_invoice_create', InvoiceScreen(job: _detail('PAYMENT_PENDING')),
+  shot('17_invoice_create', InvoiceScreen(job: previewDetail('PAYMENT_PENDING')),
       extra: [
         invoiceForRequestProvider.overrideWith((ref, id) => null),
         proformaForRequestProvider.overrideWith((ref, id) => null),
         approvedEstimateForRequestProvider.overrideWith((ref, id) => null),
       ]);
-  shot('18_invoice_pay', InvoiceScreen(job: _detail('PARTIALLY_PAID')), extra: [
+  shot('18_invoice_pay', InvoiceScreen(job: previewDetail('PARTIALLY_PAID')), extra: [
     invoiceForRequestProvider.overrideWith((ref, id) => Invoice(
         id: 'inv1',
         number: 'INV-2026-0098',
@@ -431,7 +218,7 @@ void main() {
               reference: 'UPI 3391')
         ]),
   ]);
-  shot('19_invoice_proforma', InvoiceScreen(job: _detail('PAYMENT_PENDING')),
+  shot('19_invoice_proforma', InvoiceScreen(job: previewDetail('PAYMENT_PENDING')),
       extra: [
         invoiceForRequestProvider.overrideWith((ref, id) => null),
         proformaForRequestProvider.overrideWith((ref, id) => ProformaInvoice(
@@ -486,7 +273,7 @@ void main() {
       ]);
 
   // Reschedule, against a fake backend returning the branch's slots.
-  shot('26_reschedule', RescheduleScreen(job: _detail('APPOINTMENT_SCHEDULED')),
+  shot('26_reschedule', RescheduleScreen(job: previewDetail('APPOINTMENT_SCHEDULED')),
       extra: [
         jobRepositoryProvider.overrideWith((ref) {
           final client = ApiClient(baseUrl: 'https://api.test/api/v1');
@@ -535,7 +322,7 @@ void main() {
   shot('29_job_customer_na', const JobDetailScreen(jobId: 'job41'),
       extra: detail('CUSTOMER_UNAVAILABLE'));
 
-  shot('32_my_jobs_empty', withNav(const MyJobsScreen(), 1),
+  shot('32_mypreviewJobs_empty', withNav(const MyJobsScreen(), 1),
       extra: [allJobsProvider.overrideWith((ref) => const <JobSummary>[])]);
   shot('33_history_empty', withNav(const JobHistoryScreen(), 2),
       extra: [allJobsProvider.overrideWith((ref) => const <JobSummary>[])]);

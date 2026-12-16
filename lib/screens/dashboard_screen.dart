@@ -11,11 +11,13 @@ import '../providers/employee_providers.dart';
 import '../providers/job_providers.dart';
 import '../providers/notification_providers.dart';
 import '../providers/sync_providers.dart';
+import '../providers/transit_tracking_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
 import '../widgets/partner_banner_carousel.dart';
 import '../widgets/hero_header.dart';
 import '../widgets/job_card.dart';
+import '../widgets/job_map_card.dart' show formatDistance, formatEta;
 import '../widgets/live_location_card.dart';
 import '../widgets/state_views.dart';
 import '../widgets/ui_kit.dart';
@@ -382,13 +384,17 @@ class _Header extends ConsumerWidget {
 
 // The single most important card on Home: the next job to work on, with its
 // status, customer, time and the two things a technician does first.
-class _UpNextCard extends StatelessWidget {
+class _UpNextCard extends ConsumerWidget {
   final JobSummary job;
   const _UpNextCard({required this.job});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final accent = statusAccentColor(job.status);
+    // Filled by the live tracker while the technician travels to this job.
+    final meters = job.status == 'TECHNICIAN_EN_ROUTE'
+        ? ref.watch(jobDistanceProvider.select((m) => m[job.id]))
+        : null;
     final when = [
       if (job.scheduledDate != null) formatRelativeDay(job.scheduledDate),
       if (job.scheduledSlot != null && job.scheduledSlot!.isNotEmpty)
@@ -475,6 +481,37 @@ class _UpNextCard extends StatelessWidget {
                     if (job.city.isNotEmpty)
                       _line(Icons.place_rounded, job.city),
                     if (when.isNotEmpty) _line(Icons.schedule_rounded, when),
+                    if (meters != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 2, bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.heroDark,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.directions_car_rounded,
+                              size: 15,
+                              color: AppColors.lime400,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${formatDistance(meters)} away · ${formatEta(meters)}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     Row(
                       children: [

@@ -45,7 +45,10 @@ class _JobMapCardState extends ConsumerState<JobMapCard> {
   final _controller = MapController();
   void Function()? _stopLive;
   LiveFix? _live;
+  // Whether the camera has been framed, and whether that framing already
+  // included the technician (the first frame usually has no GPS fix yet).
   bool _fitted = false;
+  bool _fittedWithMe = false;
 
   @override
   void initState() {
@@ -82,7 +85,6 @@ class _JobMapCardState extends ConsumerState<JobMapCard> {
   }
 
   void _fit(latlng.LatLng? me) {
-    if (_fitted && me == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
@@ -96,7 +98,10 @@ class _JobMapCardState extends ConsumerState<JobMapCard> {
           ));
         }
         _fitted = true;
-      } catch (_) {}
+        _fittedWithMe = me != null;
+      } catch (_) {
+        // Map not laid out yet — try again on the next build.
+      }
     });
   }
 
@@ -127,7 +132,7 @@ class _JobMapCardState extends ConsumerState<JobMapCard> {
             : Geolocator.distanceBetween(me.latitude, me.longitude,
                     _destination.latitude, _destination.longitude)
                 .round());
-    if (!_fitted) _fit(me);
+    if (!_fitted || (me != null && !_fittedWithMe)) _fit(me);
 
     final enRoute = widget.job.status == 'TECHNICIAN_EN_ROUTE';
     final arrived = widget.job.status == 'TECHNICIAN_ARRIVED';
@@ -228,14 +233,17 @@ class _JobMapCardState extends ConsumerState<JobMapCard> {
                       _RoundButton(
                         icon: Icons.center_focus_strong_rounded,
                         tooltip: 'Show both',
-                        onTap: () {
-                          _fitted = false;
-                          _fit(me);
-                        },
+                        onTap: () => _fit(me),
                       ),
                     if (!widget.managerView) ...[
                       const SizedBox(width: 8),
                       FilledButton.icon(
+                        // The theme's full-width minimum size would make
+                        // this button infinitely wide inside the Row.
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                        ),
                         onPressed: _navigate,
                         icon: const Icon(Icons.navigation_rounded, size: 18),
                         label: const Text('Navigate'),

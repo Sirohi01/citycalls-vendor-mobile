@@ -260,18 +260,24 @@ class _JobsOverviewState extends State<_JobsOverview> {
         if (jobs.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Wrap(
-              spacing: 6,
-              children: [
-                _filter(
-                  'Needs attention',
-                  attention.length,
-                  _JobQueue.attention,
-                  selection,
-                ),
-                _filter('Active', active.length, _JobQueue.active, selection),
-                _filter('All jobs', jobs.length, _JobQueue.all, selection),
-              ],
+            // One scrolling row, so the filters never break onto two lines
+            // on narrow phones or with large text.
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _filter(
+                    'Needs attention',
+                    attention.length,
+                    _JobQueue.attention,
+                    selection,
+                  ),
+                  const SizedBox(width: 6),
+                  _filter('Active', active.length, _JobQueue.active, selection),
+                  const SizedBox(width: 6),
+                  _filter('All jobs', jobs.length, _JobQueue.all, selection),
+                ],
+              ),
             ),
           ),
         if (visible.isEmpty)

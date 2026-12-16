@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/auth_providers.dart';
 import '../theme/app_theme.dart';
@@ -21,10 +22,12 @@ class GateAccessCard extends ConsumerStatefulWidget {
     super.key,
     required this.jobId,
     this.managerView = false,
+    this.residentMobile,
   });
 
   final String jobId;
   final bool managerView;
+  final String? residentMobile;
 
   @override
   ConsumerState<GateAccessCard> createState() => _GateAccessCardState();
@@ -47,7 +50,14 @@ class _GateAccessCardState extends ConsumerState<GateAccessCard> {
             '/service-requests/${widget.jobId}/gate-access',
             data: {'arrival': arrival},
           );
-      if (mounted) ref.invalidate(gateAccessProvider(widget.jobId));
+      if (mounted) {
+        ref.invalidate(gateAccessProvider(widget.jobId));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(arrival == 'BLOCKED'
+              ? 'Resident notified that you are stuck at the gate'
+              : 'Resident notified that you are at the gate'),
+        ));
+      }
     } on DioException catch (error) {
       final body = error.response?.data;
       if (mounted) {
@@ -66,7 +76,12 @@ class _GateAccessCardState extends ConsumerState<GateAccessCard> {
   Widget build(BuildContext context) {
     final gate = ref.watch(gateAccessProvider(widget.jobId));
     return gate.when(
-      loading: () => const SizedBox.shrink(),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const Padding(
+        padding: EdgeInsets.only(bottom: 14),
+        child: LinearProgressIndicator(minHeight: 2),
+      ),
       error: (_, _) => TextButton.icon(
         onPressed: () => ref.invalidate(gateAccessProvider(widget.jobId)),
         icon: const Icon(Icons.refresh),
@@ -133,8 +148,22 @@ class _GateAccessCardState extends ConsumerState<GateAccessCard> {
                   Text(place)
                 else
                   const Text(
-                    'If the site requires a pass, contact the resident before arrival.',
+                    'If the society uses Mygate, ask the resident to share a visiting-help invite. It appears here instantly.',
                   ),
+                if (blocked) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'The resident has been notified. Call them so they can approve your entry with the guard.',
+                    style: TextStyle(
+                        color: AppColors.urgent, fontWeight: FontWeight.w600),
+                  ),
+                ] else if (arrival == 'AT_GATE') ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'The resident knows you are at the gate.',
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                ],
                 if (code != null) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -186,7 +215,17 @@ class _GateAccessCardState extends ConsumerState<GateAccessCard> {
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
+                      if (widget.residentMobile != null && (blocked || !shared))
+                        FilledButton.icon(
+                          onPressed: () => launchUrl(
+                            Uri(scheme: 'tel', path: '+91${widget.residentMobile}'),
+                            mode: LaunchMode.externalApplication,
+                          ).catchError((_) => false),
+                          icon: const Icon(Icons.call_rounded, size: 18),
+                          label: const Text('Call resident'),
+                        ),
                       FilledButton.tonal(
                         onPressed: _saving || arrival == 'AT_GATE'
                             ? null

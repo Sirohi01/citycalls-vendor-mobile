@@ -1,4 +1,7 @@
+import 'dart:async';
 import '../providers/vendor_management_providers.dart';
+import '../providers/location_providers.dart';
+import '../providers/realtime_providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +14,8 @@ import '../theme/app_theme.dart';
 import '../theme/app_images.dart';
 import '../widgets/hero_header.dart';
 import '../widgets/gate_access_card.dart';
+import '../widgets/job_map_card.dart';
+import '../widgets/battery_guidance.dart';
 import '../widgets/state_views.dart';
 import '../widgets/ui_kit.dart';
 import 'inspection_form_screen.dart';
@@ -32,11 +37,57 @@ class JobDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<JobDetailScreen> createState() => _JobDetailScreenState();
 }
 
-class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
+class _JobDetailScreenState extends ConsumerState<JobDetailScreen>
+    with WidgetsBindingObserver {
   bool _submitting = false;
+  bool _allocating = false;
   String? _error;
+  void Function()? _unwatch;
+  Timer? _poll;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Live: the resident shares a Mygate code, approves an estimate, the
+    // office reassigns — this screen follows without a pull-to-refresh.
+    _unwatch = ref
+        .read(realtimeServiceProvider)
+        .watchJob(widget.jobId, (_) => _scheduleRefresh());
+    // Fallback when the socket can't connect (captive Wi-Fi, proxy).
+    _poll = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (WidgetsBinding.instance.lifecycleState ==
+          AppLifecycleState.resumed) {
+        _refresh();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _unwatch?.call();
+    _poll?.cancel();
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  // Several events often arrive together (status + gate); refresh once.
+  void _scheduleRefresh() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _refresh();
+    });
+  }
 
   void _refresh() {
+    if (!mounted) return;
     ref.invalidate(jobDetailProvider(widget.jobId));
     ref.invalidate(jobVisitsProvider(widget.jobId));
     ref.invalidate(gateAccessProvider(widget.jobId));
@@ -45,21 +96,93 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   }
 
   Future<void> _allocate(JobDetail job) async {
+    if (_allocating) return;
+    setState(() {
+      _allocating = true;
+      _error = null;
+    });
     try {
-      final staff = await ref.read(vendorTechniciansProvider.future);
+      ref.invalidate(vendorTechniciansProvider);
+      final staff = (await ref.read(vendorTechniciansProvider.future))
+          .where((t) => t.active && t.userId.isNotEmpty)
+          .toList();
       if (!mounted) return;
-      final selected = await showDialog<String>(context: context, builder: (ctx) => SimpleDialog(title: const Text('Assign technician'), children: [
-        for (final technician in staff.where((t) => t.active && t.userId.isNotEmpty)) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, technician.userId), child: Text(technician.name ?? 'Technician')),
-      ]));
-      if (selected == null) return;
-      if (!mounted) return;
+      if (staff.isEmpty) {
+        setState(() => _error =
+            'No active technicians in your team yet. Ask CityCalls admin to add one.');
+        return;
+      }
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text('Assign technician',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              for (final t in staff)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                      child: Icon(Icons.person_rounded)),
+                  title: Text(t.name ?? 'Technician'),
+                  subtitle: t.skills.isEmpty ? null : Text(t.skills.join(' · ')),
+                  trailing: t.userId == job.vendorTechnicianUserId
+                      ? const Chip(label: Text('Current'))
+                      : const Icon(Icons.chevron_right_rounded),
+                  enabled: t.userId != job.vendorTechnicianUserId,
+                  onTap: () => Navigator.pop(ctx, t.userId),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
       final controller = TextEditingController();
-      final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Assignment note'), content: TextField(controller: controller, decoration: const InputDecoration(hintText: 'Reason / handover details')), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Assign'))]));
-      final reason = controller.text.trim(); controller.dispose();
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Assignment note'),
+          content: TextField(
+            controller: controller,
+            maxLength: 500,
+            decoration: InputDecoration(
+              hintText: job.vendorTechnicianUserId == null
+                  ? 'Handover details (optional)'
+                  : 'Why are you changing the technician?',
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Assign')),
+          ],
+        ),
+      );
+      final reason = controller.text.trim();
+      controller.dispose();
       if (accepted != true) return;
-      await ref.read(jobRepositoryProvider).allocateTechnician(job.id, selected, reason: reason);
+      await ref.read(jobRepositoryProvider).allocateTechnician(job.id, selected,
+          reason: reason.isEmpty ? null : reason);
       _refresh();
-    } catch (e) { if (mounted) setState(() => _error = describeError(e)); }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Technician assigned')));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = describeError(e));
+    } finally {
+      if (mounted) setState(() => _allocating = false);
+    }
   }
 
   // Runs one or more status changes as a single user action. Each step is
@@ -89,10 +212,16 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
 
   // ACCEPTED cannot transition directly to EN_ROUTE on the API. Preserve
   // the required workflow hop while keeping this a single user action.
-  Future<void> _startTravel(JobDetail job) => _run([
-        if (job.status == 'ACCEPTED') 'APPOINTMENT_SCHEDULED',
-        'TECHNICIAN_EN_ROUTE',
-      ]);
+  // Location is asked for here, at the moment it matters, so live pings
+  // start the second the job goes en route instead of on a later retry.
+  Future<void> _startTravel(JobDetail job) async {
+    await requestLocationAccess(ref);
+    if (mounted) await maybeShowBatteryGuidance(context);
+    await _run([
+      if (job.status == 'ACCEPTED') 'APPOINTMENT_SCHEDULED',
+      'TECHNICIAN_EN_ROUTE',
+    ]);
+  }
 
   // PARTS_PENDING is only reachable from WORK_IN_PROGRESS on the API — hop
   // through it first if the technician hasn't logged work yet.
@@ -254,8 +383,14 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                                   'CLOSED', 'CANCELLED',
                                 }.contains(j.status))
                                   OutlinedButton.icon(
-                                    onPressed: () => _allocate(j),
-                                    icon: const Icon(Icons.person_add_alt),
+                                    onPressed:
+                                        _allocating ? null : () => _allocate(j),
+                                    icon: _allocating
+                                        ? const SizedBox.square(
+                                            dimension: 16,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2))
+                                        : const Icon(Icons.person_add_alt),
                                     label: Text(j.vendorTechnicianUserId == null
                                         ? 'Assign Technician'
                                         : 'Change Technician'),
@@ -272,13 +407,18 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                             if (_error != null) _ErrorBox(text: _error!),
                             _StatusHint(
                                 status: j.status, managerView: managerView),
+                            if (JobMapCard.shouldShow(j))
+                              JobMapCard(job: j, managerView: managerView),
                             if (j.vendorTechnicianUserId != null &&
                                 const {
                                   'ASSIGNED_TO_VENDOR', 'ACCEPTED',
                                   'APPOINTMENT_SCHEDULED', 'RESCHEDULED',
                                   'TECHNICIAN_EN_ROUTE', 'TECHNICIAN_ARRIVED',
                                 }.contains(j.status))
-                              GateAccessCard(jobId: j.id, managerView: managerView),
+                              GateAccessCard(
+                                  jobId: j.id,
+                                  managerView: managerView,
+                                  residentMobile: j.customerMobile),
                             _JobDetailBody(job: j),
                             _VisitLog(jobId: j.id),
                           ],
@@ -667,7 +807,7 @@ class _StatusHint extends StatelessWidget {
     'ESTIMATE_SHARED':
         'Estimate sent to the customer. You can start work once they approve it.',
     'AWAITING_CUSTOMER_APPROVAL':
-        'Waiting for the customer to approve the estimate. This screen updates when they do — pull down to refresh.',
+        'Waiting for the customer to approve the estimate. This screen updates by itself when they do.',
     'ESTIMATE_REJECTED':
         'The customer rejected the estimate. The office will close or follow up on this job.',
     'CUSTOMER_UNAVAILABLE':
@@ -1110,7 +1250,11 @@ class _JobDetailBody extends StatelessWidget {
                             context,
                             Uri.https('www.google.com', '/maps/dir/', {
                               'api': '1',
-                              'destination': job.addressLine,
+                              // The exact map pin when the booking has one;
+                              // address text only as a fallback.
+                              'destination': job.hasDestination
+                                  ? '${job.destinationLat},${job.destinationLng}'
+                                  : job.addressLine,
                             })),
                         icon: const Icon(Icons.navigation_rounded,
                             size: 18, color: AppColors.info),

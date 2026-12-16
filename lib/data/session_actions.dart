@@ -7,6 +7,7 @@ import '../providers/employee_providers.dart';
 import '../providers/job_providers.dart';
 import '../providers/notification_providers.dart';
 import '../providers/push_providers.dart';
+import '../providers/realtime_providers.dart';
 import '../providers/sync_providers.dart';
 import '../providers/transit_tracking_provider.dart';
 import '../providers/vendor_management_providers.dart';
@@ -48,6 +49,8 @@ Future<void> signOut(BuildContext context) async {
 void _stopBackgroundWork(ProviderContainer container) {
   container.read(transitTrackerProvider).dispose();
   container.read(syncEngineProvider).dispose();
+  container.read(realtimeServiceProvider).disconnect();
+  container.read(photoQueueProvider).stop();
 }
 
 void resetSessionState(ProviderContainer container) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,8 @@ import '../data/session_actions.dart';
 import '../widgets/lazy_tab_stack.dart';
 import '../providers/auth_providers.dart';
 import '../providers/push_providers.dart';
+import '../providers/notification_providers.dart';
+import '../providers/vendor_management_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/ui_kit.dart';
@@ -21,12 +24,19 @@ class VendorOwnerShell extends ConsumerStatefulWidget {
   ConsumerState<VendorOwnerShell> createState() => _VendorOwnerShellState();
 }
 
-class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell> {
+class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell>
+    with WidgetsBindingObserver {
   int _index = 0;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // New jobs assigned to the company show up without a pull-to-refresh,
+    // even on phones where push isn't available.
+    _refreshTimer =
+        Timer.periodic(const Duration(seconds: 60), (_) => _refreshJobs());
     // Owners/managers get the "new job assigned to your company" push too.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -34,6 +44,30 @@ class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell> {
           .read(pushNotificationServiceProvider)
           .initialize(role: ref.read(authProvider).user?.role);
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshJobs();
+  }
+
+  void _refreshJobs() {
+    if (!mounted) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (!ref.read(vendorJobsProvider).isLoading) {
+      ref.invalidate(vendorJobsProvider);
+    }
+    if (!ref.read(unreadNotificationCountProvider).isLoading) {
+      ref.invalidate(unreadNotificationCountProvider);
+    }
   }
 
   Future<void> _logout() async {
@@ -62,6 +96,11 @@ class _VendorOwnerShellState extends ConsumerState<VendorOwnerShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(foregroundPushMessageProvider, (_, next) {
+      if (next.valueOrNull == null) return;
+      _refreshJobs();
+      ref.invalidate(notificationsProvider);
+    });
     // Invoices/payouts need vendors:viewFinancial, which only VENDOR_OWNER
     // holds (scripts/seed.ts) — a manager would only ever see an error there.
     final canSeeEarnings =

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'api_client.dart';
 import '../models/job_models.dart';
@@ -98,6 +99,15 @@ class JobRepository {
       String jobId, String actionType, Map<String, dynamic> payload) async {
     final action = await _syncRepo.enqueue(
         jobId: jobId, actionType: actionType, payload: payload);
+    // No network at all: the action is safely queued — return now instead
+    // of holding the button spinner through a connect timeout. The sync
+    // engine sends it the moment connectivity returns.
+    final links = await Connectivity()
+        .checkConnectivity()
+        .catchError((Object _) => <ConnectivityResult>[]);
+    if (links.isNotEmpty && links.every((l) => l == ConnectivityResult.none)) {
+      return;
+    }
     await _syncEngine.syncJob(jobId);
     final latest = await _syncRepo.getById(action.id);
     if (latest.status == 'REJECTED') {
@@ -123,12 +133,17 @@ class JobRepository {
   // queued. Per docs/manish/09 §5: "old stale pings are dropped rather than
   // sent late... only the most recent unsent ping matters," so a failed ping
   // should just be dropped, not held for later delivery.
-  Future<void> sendLocationPing(String id, double lat, double lng) async {
+  // Returns the API's straight-line distance to the customer's address in
+  // metres, or null (no map pin on the booking / ping failed).
+  Future<int?> sendLocationPing(String id, double lat, double lng) async {
     try {
-      await _client.dio.post('/service-requests/$id/location-ping',
+      final res = await _client.dio.post('/service-requests/$id/location-ping',
           data: {'lat': lat, 'lng': lng});
+      final data = res.data is Map ? res.data['data'] : null;
+      return data is Map ? (data['distanceMeters'] as num?)?.round() : null;
     } catch (_) {
       // Best-effort — see comment above.
+      return null;
     }
   }
 

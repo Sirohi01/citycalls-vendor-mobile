@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../providers/job_providers.dart';
+import '../providers/sync_providers.dart';
+import '../sync/photo_queue.dart';
 import '../theme/app_theme.dart';
 import '../widgets/form_kit.dart';
 import '../widgets/state_views.dart';
@@ -123,8 +125,36 @@ class _WorkProgressScreenState extends ConsumerState<WorkProgressScreen> {
       if (photoCount > 0) {
         setState(() => _progress = 'Uploading $photoCount photo(s)…');
       }
-      final beforeUrls = await _upload(_beforePhotos, 'BEFORE_SERVICE_IMAGE');
-      final afterUrls = await _upload(_afterPhotos, 'AFTER_SERVICE_IMAGE');
+      // No signal: keep the photos safely on the phone and send them the
+      // moment the network is back; the rest of the work log saves now.
+      var queuedPhotos = 0;
+      Future<List<String>> uploadOrQueue(List<File> files, String category) async {
+        try {
+          return await _upload(files, category);
+        } catch (e) {
+          if (!isNetworkFailure(e)) rethrow;
+          final remaining =
+              files.where((f) => !_uploaded.containsKey(f.path)).toList();
+          await ref
+              .read(photoQueueProvider)
+              .enqueue(widget.jobId, category, remaining);
+          queuedPhotos += remaining.length;
+          return [
+            for (final f in files)
+              if (_uploaded[f.path] != null) _uploaded[f.path]!
+          ];
+        }
+      }
+
+      final beforeUrls =
+          await uploadOrQueue(_beforePhotos, 'BEFORE_SERVICE_IMAGE');
+      final afterUrls =
+          await uploadOrQueue(_afterPhotos, 'AFTER_SERVICE_IMAGE');
+      if (queuedPhotos > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                '$queuedPhotos photo(s) saved on this phone. They upload automatically when you are back online.')));
+      }
 
       if (mounted) setState(() => _progress = 'Saving…');
       await repo.updateWork(

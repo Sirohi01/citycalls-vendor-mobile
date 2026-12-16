@@ -26,7 +26,7 @@ class InvoiceScreen extends ConsumerWidget {
     final invoiceAsync = ref.watch(invoiceForRequestProvider(job.id));
     return Scaffold(
       appBar: AppBar(title: const Text('Invoice & Payment'), actions: [IconButton(tooltip: 'Download invoice PDF', icon: const Icon(Icons.download_outlined), onPressed: () async {
-        try { final invoice = await ref.read(invoiceRepositoryProvider).getInvoiceForRequest(job.id); if (invoice == null) return; final url = await ref.read(invoiceRepositoryProvider).documentUrl('INVOICE', invoice.id); await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication); } catch (e) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not download PDF: $e'))); }
+        try { final invoice = await ref.read(invoiceRepositoryProvider).getInvoiceForRequest(job.id); if (invoice == null) return; final url = await ref.read(invoiceRepositoryProvider).documentUrl('INVOICE', invoice.id); await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication); } catch (e) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not download the PDF. ${describeError(e)}'))); }
       })]),
       body: invoiceAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),

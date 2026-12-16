@@ -21,6 +21,20 @@ class VendorManagementRepository {
     return (res.data['data'] as List).map((t) => VendorTechnicianEntry.fromJson(t as Map<String, dynamic>)).toList();
   }
 
+  // Creates the technician's login (OTP on this mobile) and adds them to the
+  // team in one step — POST /vendors/:id/technicians/invite.
+  Future<VendorTechnicianEntry> inviteTechnician(String vendorId,
+      {required String name, required String mobile, List<String> skills = const []}) async {
+    final res = await _client.dio.post('/vendors/$vendorId/technicians/invite',
+        data: {'name': name, 'mobile': mobile, 'skills': skills});
+    return VendorTechnicianEntry.fromJson(res.data['data'] as Map<String, dynamic>);
+  }
+
+  Future<void> setTechnicianActive(String vendorId, String technicianId, bool active) async {
+    await _client.dio.patch('/vendors/$vendorId/technicians/$technicianId',
+        data: {'active': active});
+  }
+
   Future<List<JobSummary>> listJobs() async {
     final res = await _client.dio.get('/service-requests', queryParameters: {'limit': 100});
     return (res.data['data'] as List).map((j) => JobSummary.fromJson(j as Map<String, dynamic>)).toList();

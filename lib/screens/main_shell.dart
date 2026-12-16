@@ -76,6 +76,7 @@ class _MainShellState extends ConsumerState<MainShell>
       if (!mounted) return;
       _syncEngine.startWatchingConnectivity();
       _syncEngine.syncAll();
+      ref.read(photoQueueProvider).start();
       final role = ref.read(authProvider).user?.role;
       ref.read(pushNotificationServiceProvider).initialize(role: role);
       _applyPendingTab();
@@ -99,6 +100,7 @@ class _MainShellState extends ConsumerState<MainShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _syncEngine.syncAll();
+      ref.read(photoQueueProvider).flush();
       _refreshJobs();
     }
   }

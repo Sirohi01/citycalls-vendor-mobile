@@ -205,6 +205,11 @@ class JobDetail {
   final String customerId;
   final String branchId;
   final String addressLine;
+  // The booking's map pin, if the customer picked one (or the older
+  // "Map: lat, lng" landmark text). Drives the job map and navigation.
+  final double? destinationLat;
+  final double? destinationLng;
+  bool get hasDestination => destinationLat != null && destinationLng != null;
   final List<String> symptoms;
   final String? notes;
   final List<String> images;
@@ -228,6 +233,8 @@ class JobDetail {
     required this.customerId,
     required this.branchId,
     required this.addressLine,
+    this.destinationLat,
+    this.destinationLng,
     required this.symptoms,
     this.notes,
     required this.images,
@@ -243,10 +250,15 @@ class JobDetail {
     final address = json['addressSnapshot'] as Map<String, dynamic>?;
     final sla = json['sla'] as Map<String, dynamic>?;
     final product = json['customerProduct'] as Map<String, dynamic>?;
+    final destination = addressPin(address);
+    // The coordinates are shown as a map pin, not as text in the address.
+    final landmark = (address?['landmark'] as String?)
+        ?.replaceAll(_mapPinText, '')
+        .replaceAll(RegExp(r'^[\s,.;]+|[\s,.;]+$'), '');
     final addressParts = [
       address?['line1'],
       address?['line2'],
-      address?['landmark'],
+      landmark,
       address?['city'],
       address?['state'],
       address?['pinCode']
@@ -269,6 +281,8 @@ class JobDetail {
       customerId: json['customerId'] as String? ?? '',
       branchId: json['branchId'] as String? ?? '',
       addressLine: addressParts,
+      destinationLat: destination?.$1,
+      destinationLng: destination?.$2,
       symptoms: (json['symptoms'] as List? ?? []).cast<String>(),
       notes: json['notes'] as String?,
       images: (json['images'] as List? ?? []).cast<String>(),
@@ -282,4 +296,26 @@ class JobDetail {
       product: product != null ? CustomerProductInfo.fromJson(product) : null,
     );
   }
+}
+
+final _mapPinText =
+    RegExp(r'Map:\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)', caseSensitive: false);
+
+/// (lat, lng) of a booking address: its `geo` pin, else the customer app's
+/// older "Map: 28.61234, 77.20901" landmark text. Mirrors the API's
+/// lib/geoDistance.ts addressPoint().
+(double, double)? addressPin(Map<String, dynamic>? address) {
+  bool ok(double lat, double lng) =>
+      lat.abs() <= 90 && lng.abs() <= 180 && !(lat == 0 && lng == 0);
+  final geo = address?['geo'];
+  if (geo is Map) {
+    final lat = (geo['lat'] as num?)?.toDouble();
+    final lng = (geo['lng'] as num?)?.toDouble();
+    if (lat != null && lng != null && ok(lat, lng)) return (lat, lng);
+  }
+  final match = _mapPinText.firstMatch(address?['landmark'] as String? ?? '');
+  if (match == null) return null;
+  final lat = double.tryParse(match.group(1)!);
+  final lng = double.tryParse(match.group(2)!);
+  return lat != null && lng != null && ok(lat, lng) ? (lat, lng) : null;
 }

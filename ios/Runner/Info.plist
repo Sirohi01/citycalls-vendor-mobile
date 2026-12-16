@@ -52,7 +52,10 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>location</string>
 	</array>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>While you travel to a job, CityCalls Field keeps sharing your location with the customer even if you switch apps, and tells them when you are close.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>CityCalls Field shows your current location on the dashboard map and shares it with the customer while you're en route to a job.</string>
 </dict>

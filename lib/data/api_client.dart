@@ -25,6 +25,9 @@ class ApiClient {
 
   int get sessionGeneration => _session.generation;
 
+  /// Scheme + host (+ port) of the API, for the Socket.IO connection.
+  String get apiOrigin => Uri.parse(dio.options.baseUrl).origin;
+
   Future<SessionTokens?> _readStored() async {
     final access = await _storage.read(key: _accessTokenKey);
     final refresh = await _storage.read(key: _refreshTokenKey);
@@ -58,6 +61,8 @@ class ApiClient {
 BaseOptions _baseOptions(String baseUrl) => BaseOptions(
   baseUrl: baseUrl,
   headers: {'Content-Type': 'application/json'},
-  connectTimeout: const Duration(seconds: 30),
+  // Short connect, longer receive: a dead link fails fast, while slow but
+  // working mobile data still gets time to deliver (photos, PDFs).
+  connectTimeout: const Duration(seconds: 12),
   receiveTimeout: const Duration(seconds: 30),
 );

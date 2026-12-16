@@ -35,6 +35,10 @@ class VendorDashboardScreen extends ConsumerWidget {
             ref.invalidate(ownVendorProvider);
             ref.invalidate(vendorJobsProvider);
             ref.invalidate(vendorTechniciansProvider);
+            // Keep the spinner up until the list has actually reloaded.
+            await ref
+                .read(vendorJobsProvider.future)
+                .then((_) {}, onError: (Object _) {});
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),

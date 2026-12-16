@@ -8,22 +8,19 @@ import 'package:latlong2/latlong.dart' as latlng;
 
 import '../providers/location_providers.dart';
 import '../theme/app_theme.dart';
+import 'map_tiles.dart';
 
 // "You are here" map for the Dashboard, plus a full-screen map it opens.
 // OpenStreetMap tiles in their original colours (flutter_map — no API key or
 // billing), a blue location dot with its GPS-accuracy circle like the phone's
 // own maps app, and the attribution OSM's tile policy requires.
 
-const _tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const _userAgent = 'com.citycalls.citycalls_vendor';
+
 // OSM's land colour, shown while tiles load so the map never flashes grey.
 const _mapBackground = Color(0xFFF2EFE9);
 const _dotBlue = Color(0xFF1A73E8);
 
-/// Test-only: replaces the network tile source, since widget tests have no
-/// internet (see test/screenshots_test.dart). Always null in the app.
-@visibleForTesting
-TileProvider? debugMapTileProvider;
+
 
 class LiveLocationCard extends ConsumerWidget {
   const LiveLocationCard({super.key});
@@ -71,10 +68,13 @@ class _PermissionGate extends ConsumerWidget {
           case LocationPermissionState.granted:
             return ref.watch(currentPositionStreamProvider).when(
                   loading: () => const _MapPlaceholder(loading: true),
-                  error: (_, __) => const _MapPlaceholder(
+                  error: (_, __) => _MapPlaceholder(
                     icon: Icons.gps_off_rounded,
                     title: 'Waiting for GPS',
                     message: 'Move to an open area to get a location fix.',
+                    actionLabel: 'Try again',
+                    onAction: () =>
+                        ref.invalidate(currentPositionStreamProvider),
                   ),
                   data: builder,
                 );
@@ -84,10 +84,9 @@ class _PermissionGate extends ConsumerWidget {
               title: 'Location is off',
               message: 'Turn on GPS so customers can see you arriving.',
               actionLabel: 'Turn on location',
-              onAction: () async {
-                await Geolocator.openLocationSettings();
-                ref.invalidate(locationPermissionProvider);
-              },
+              // Re-checked automatically when GPS is switched on or the
+              // technician returns from settings (location_providers.dart).
+              onAction: Geolocator.openLocationSettings,
             );
           case LocationPermissionState.deniedForever:
             return _MapPlaceholder(
@@ -95,10 +94,7 @@ class _PermissionGate extends ConsumerWidget {
               title: 'Location permission blocked',
               message: 'Allow location for CityCalls Field in settings.',
               actionLabel: 'Open settings',
-              onAction: () async {
-                await Geolocator.openAppSettings();
-                ref.invalidate(locationPermissionProvider);
-              },
+              onAction: Geolocator.openAppSettings,
             );
           case LocationPermissionState.denied:
           case LocationPermissionState.unknown:
@@ -107,7 +103,7 @@ class _PermissionGate extends ConsumerWidget {
               title: 'Show your live location',
               message: 'Customers see you on the map while you are on the way.',
               actionLabel: 'Allow location',
-              onAction: () => ref.invalidate(locationPermissionProvider),
+              onAction: () => requestLocationAccess(ref),
             );
         }
       },
@@ -151,12 +147,7 @@ class _MapCore extends StatelessWidget {
             : (camera, hasGesture) => onMoved!(camera, hasGesture),
       ),
       children: [
-        TileLayer(
-          urlTemplate: _tileUrl,
-          userAgentPackageName: _userAgent,
-          maxNativeZoom: 19,
-          tileProvider: debugMapTileProvider,
-        ),
+        appTileLayer(context),
         CircleLayer(circles: [
           CircleMarker(
             point: point,
@@ -500,7 +491,7 @@ class _Attribution extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: const Text('© OpenStreetMap contributors',
+      child: const Text(mapTileAttribution,
           style: TextStyle(
               fontSize: 9.5,
               fontWeight: FontWeight.w600,

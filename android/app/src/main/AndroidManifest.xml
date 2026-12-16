@@ -3,11 +3,17 @@
          android/app/src/debug/AndroidManifest.xml) — without this, release
          builds have no network access at all. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Live-location dashboard card (Dashboard screen) — foreground-only,
-         no background tracking, matches the docs' "event-based, not
-         continuous background GPS" position on location granularity. -->
+    <!-- Live location: the dashboard map, and while a job is en route a
+         location foreground service (ongoing "Sharing live location"
+         notification) keeps pings going when the app is minimised or the
+         screen is off, so the customer's map and the "technician nearby"
+         alert keep working. It starts from a visible screen (Start Travel),
+         so ACCESS_BACKGROUND_LOCATION is not needed. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Android 13+ needs this declared before the runtime prompt for push
          notifications (new job assigned) can be shown. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>

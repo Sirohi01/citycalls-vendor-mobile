@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app_navigator.dart';
+import '../screens/job_detail_screen.dart';
 import '../screens/notification_center_screen.dart';
 import 'auth_repository.dart';
 import 'employee_repository.dart';
@@ -104,6 +105,14 @@ class PushNotificationService {
     if (navigator == null) return;
     final triggerKey =
         (message.data['triggerKey'] ?? '').toString().toUpperCase();
+    // Newer API builds send the job id: open that exact job (e.g. the
+    // Mygate code the resident just shared) instead of a list.
+    final jobId = message.data['serviceRequestId']?.toString();
+    if (jobId != null && RegExp(r'^[a-f0-9]{24}$').hasMatch(jobId)) {
+      navigator.push(
+          MaterialPageRoute(builder: (_) => JobDetailScreen(jobId: jobId)));
+      return;
+    }
     if (triggerKey.contains('SERVICE_REQUEST') ||
         triggerKey.contains('JOB') ||
         triggerKey.contains('ASSIGN')) {

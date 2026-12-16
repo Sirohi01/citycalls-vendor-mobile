@@ -28,6 +28,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     if (_syncing) return;
     setState(() => _syncing = true);
     await ref.read(syncEngineProvider).syncAll();
+    await ref.read(photoQueueProvider).flush();
     ref.invalidate(allJobsProvider);
     if (!mounted) return;
     setState(() => _syncing = false);
@@ -43,6 +44,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
   @override
   Widget build(BuildContext context) {
     final actions = ref.watch(pendingActionsProvider);
+    final photoQueue = ref.watch(photoQueueProvider);
     // Job numbers for the queue rows — the queue only stores the job's id.
     final numbers = {
       for (final j
@@ -59,7 +61,50 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
           final pending = items.where((a) => a.status == 'PENDING').toList();
           final rejected = items.where((a) => a.status == 'REJECTED').toList();
           final synced = items.where((a) => a.status == 'SYNCED').toList();
-          if (items.isEmpty) {
+          final photos = ValueListenableBuilder(
+            valueListenable: photoQueue.pending,
+            builder: (context, list, _) {
+              if (list.isEmpty) return const SizedBox.shrink();
+              final waiting = list.where((e) => e.failure == null).length;
+              final failed = list.where((e) => e.failure != null).toList();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UiCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const Icon(Icons.photo_library_outlined,
+                            color: AppColors.info),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            waiting > 0
+                                ? '$waiting photo(s) waiting to upload'
+                                : 'Photos need attention',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ]),
+                      for (final f in failed)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text('Job #${numbers[f.jobId] ?? '…'}'),
+                          subtitle: Text(f.failure!,
+                              style: const TextStyle(color: AppColors.urgent)),
+                          trailing: TextButton(
+                            onPressed: () => photoQueue.discard(f.id),
+                            child: const Text('Discard'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+          if (items.isEmpty && photoQueue.pending.value.isEmpty) {
             return const UiEmptyState(
               icon: Icons.cloud_done_outlined,
               title: 'Everything is synced',
@@ -73,6 +118,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
+                photos,
                 if (rejected.isNotEmpty) ...[
                   const UiSectionLabel('Needs your attention'),
                   for (final a in rejected) _tile(a, numbers, AppColors.urgent),
